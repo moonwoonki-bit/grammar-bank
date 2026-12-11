@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>문법 서술형 문제은행</title>
-<meta name="claude:search" content="영어 문법 서술형 문제를 유형과 문법 항목별로 골라 풀고 자동 채점받는 학원용 온라인 문제은행입니다. 어법 수정, 배열 영작, 조건 영작, 문장 전환, 빈칸 문제를 풀고 오답노트로 다시 풀며, 문제를 골라 인쇄용 시험지를 만들 수 있습니다. 파란 브랜드 배너와 흰 카드로 된 대형 입시학원 사이트 같은 화면입니다.">
+<meta name="claude:search" content="영어 문법 서술형 문제를 풀고 자동 채점받는 학원용 온라인 문제은행입니다. 학생은 로그인해 문제를 풀거나 선생님이 반별로 배정한 시험을 한 번에 제출해 성적표를 받고, 선생님은 문제를 담아 반에 시험을 배정하고 성적을 모아 봅니다. 파란 브랜드 배너와 흰 카드로 된 대형 입시학원 사이트 같은 화면입니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-auth="loading">
-<!-- 학원 이름·문구는 여기 두 곳(로고, 푸터)만 바꾸면 됩니다 -->
-<header class="top">
+<!-- 학원 이름·문구는 로고와 푸터 두 곳만 바꾸면 됩니다 -->
+<header class="top no-print">
   <div class="wrap top-in">
     <a class="logo" href="#bank" aria-label="처음으로">
       <span class="mark">G</span>
@@ -18,9 +18,11 @@
     </a>
     <nav class="nav" aria-label="메뉴">
       <a href="#bank" data-view="bank">문제 풀기</a>
-      <a href="#notes" data-view="notes">오답노트<span id="noteCount" class="pill"></span></a>
-      <a href="#test" data-view="test">시험지<span id="cartCount" class="pill"></span></a>
-      <a href="#admin" data-view="admin">문제 등록</a>
+      <a href="#exam" data-view="exam" data-for="student">시험<span id="examCount" class="pill"></span></a>
+      <a href="#notes" data-view="notes" data-for="student">오답노트<span id="noteCount" class="pill"></span></a>
+      <a href="#assign" data-view="assign" data-for="teacher">시험 출제<span id="cartCount" class="pill blue"></span></a>
+      <a href="#results" data-view="results" data-for="teacher">성적</a>
+      <a href="#admin" data-view="admin" data-for="teacher">문제 등록</a>
     </nav>
     <div class="user"><span id="userName"></span><button id="logout" type="button" class="btn line sm">로그아웃</button></div>
   </div>
@@ -39,7 +41,7 @@
   </form>
 </section>
 
-<section id="hero" class="hero">
+<section id="hero" class="hero no-print">
   <div class="wrap hero-in">
     <div>
       <h1>문법 서술형, <br>쓰고 바로 채점받으세요</h1>
@@ -62,14 +64,30 @@
     </div>
     <div class="split">
       <div class="col">
-        <div class="col-head"><b id="resultCount">0문항</b><span class="muted">문제를 누르면 풀이 화면이 열립니다</span></div>
+        <div class="col-head"><b id="resultCount">0문항</b><span class="muted" id="listHint"></span></div>
         <ol id="list" class="list" aria-label="문제 목록"></ol>
       </div>
       <article id="solver" class="solver card" aria-live="polite"></article>
     </div>
   </section>
 
-  <!-- 오답노트 -->
+  <!-- 학생: 시험 -->
+  <section id="view-exam" class="view" hidden>
+    <div id="examHome">
+      <div class="page-head"><div><h1>시험</h1>
+        <p class="muted">모든 문제를 푼 뒤 <b>한 번에 제출</b>하면 채점되고 성적표가 나옵니다. 배정된 시험은 한 번만 제출할 수 있어요.</p></div></div>
+      <h2 class="sec">선생님이 배정한 시험</h2>
+      <div id="assignedList" class="tests"></div>
+      <h2 class="sec">내 시험지</h2>
+      <div id="selfBox" class="card self"></div>
+      <h2 class="sec">지난 성적표</h2>
+      <ol id="pastList" class="list wide"></ol>
+    </div>
+    <div id="examTake" hidden></div>
+    <div id="examReport" hidden></div>
+  </section>
+
+  <!-- 학생: 오답노트 -->
   <section id="view-notes" class="view" hidden>
     <div class="page-head">
       <div><h1>오답노트</h1><p class="muted">틀렸거나 확인이 필요한 문제입니다. 다시 맞히면 목록에서 빠집니다. 기록은 이 기기의 브라우저에만 저장됩니다.</p></div>
@@ -79,26 +97,61 @@
     <ol id="notesList" class="list wide"></ol>
   </section>
 
-  <!-- 시험지 -->
-  <section id="view-test" class="view" hidden>
+  <!-- 선생님: 시험 출제 -->
+  <section id="view-assign" class="view" hidden>
     <div class="page-head no-print">
-      <div><h1>시험지 만들기</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제가 모입니다. 인쇄 창에서 'PDF로 저장'을 고르면 파일로 받을 수 있어요.</p></div>
+      <div><h1>시험 출제</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고, 반을 골라 한 번에 배정합니다.</p></div>
       <div class="actions">
         <label class="check"><input id="showKey" type="checkbox"> 정답·해설 포함</label>
-        <button id="printBtn" class="btn" type="button">인쇄 / PDF</button>
+        <button id="printBtn" class="btn line" type="button">인쇄 / PDF</button>
         <button id="clearCart" class="btn line" type="button">비우기</button>
       </div>
     </div>
-    <div class="sheet card">
-      <div class="sheet-head">
-        <input id="sheetTitle" value="문법 서술형 평가" aria-label="시험지 제목">
-        <div class="sheet-meta">반 ______ &nbsp; 이름 __________ &nbsp; 점수 ______ / <span id="sheetTotal">0</span>점</div>
+    <div class="assign">
+      <div class="sheet card">
+        <div class="sheet-head">
+          <input id="sheetTitle" value="문법 서술형 평가" aria-label="시험지 제목">
+          <div class="sheet-meta">반 ______ &nbsp; 이름 __________ &nbsp; 점수 ______ / <span id="sheetTotal">0</span>점</div>
+        </div>
+        <ol id="sheetList" class="sheet-list"></ol>
       </div>
-      <ol id="sheetList" class="sheet-list"></ol>
+      <aside class="no-print side-col">
+        <form id="assignForm" class="card form">
+          <h2>반에 배정하기</h2>
+          <div id="classBoxes" class="boxes"></div>
+          <button type="submit" class="btn">이 시험지 배정</button>
+          <p id="assignMsg" class="muted" role="status"></p>
+        </form>
+        <div class="card">
+          <div class="col-head"><h2>배정한 시험</h2></div>
+          <ol id="testList" class="list wide"></ol>
+          <details class="howto">
+            <summary>학생 개인 폰에도 보이게 하려면</summary>
+            <p>방금 배정한 시험은 <b>이 기기</b>에서 바로 보입니다(학원 공용 PC라면 학생들이 바로 응시 가능). 학생 각자의 폰에도 보이게 하려면 아래 버튼으로 복사한 내용을 저장소의 <code>data/tests.json</code>에 붙여 넣고 저장하세요.</p>
+            <div class="actions"><button id="copyTests" type="button" class="btn line sm">시험 목록 JSON 복사</button><button id="dlTests" type="button" class="btn line sm">내려받기</button></div>
+            <p id="testsMsg" class="muted" role="status"></p>
+          </details>
+        </div>
+      </aside>
     </div>
   </section>
 
-  <!-- 문제 등록 -->
+  <!-- 선생님: 성적 -->
+  <section id="view-results" class="view" hidden>
+    <div id="resHome">
+      <div class="page-head"><div><h1>성적</h1>
+        <p class="muted">이 기기에서 응시한 학생들의 결과입니다. 학생이 각자 폰으로 응시한 결과는 학생의 성적표 화면(인쇄/PDF)으로 받아 주세요.</p></div>
+        <select id="resTest" aria-label="시험 선택"></select></div>
+      <div id="resStats" class="stats"></div>
+      <div class="res-grid">
+        <div class="card"><h2>학생별 점수</h2><div class="scroll"><table id="resTable" class="tbl stack"></table></div></div>
+        <div class="card"><h2>문항별 정답률</h2><div id="resItems" class="bars"></div></div>
+      </div>
+    </div>
+    <div id="resReport" hidden></div>
+  </section>
+
+  <!-- 선생님: 문제 등록 -->
   <section id="view-admin" class="view" hidden>
     <div class="page-head"><div><h1>문제 등록</h1>
       <p class="muted">여기서 만든 문제는 이 브라우저에 바로 추가됩니다. 모든 학생에게 보이게 하려면 <b>JSON 복사</b> 후 <code>data/questions.json</code>에 붙여 넣고 저장소에 올리세요.</p></div></div>
@@ -133,6 +186,13 @@
     <datalist id="topicList"></datalist>
   </section>
 </main>
+
+<div id="dialog" class="dialog" hidden>
+  <div class="card dialog-box" role="dialog" aria-modal="true" aria-labelledby="dlgMsg">
+    <p id="dlgMsg"></p>
+    <div class="actions"><button id="dlgOk" type="button" class="btn">확인</button><button id="dlgCancel" type="button" class="btn line">취소</button></div>
+  </div>
+</div>
 
 <footer class="foot no-print">
   <div class="wrap foot-in">

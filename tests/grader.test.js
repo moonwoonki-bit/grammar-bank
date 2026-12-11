@@ -85,3 +85,23 @@ test('문법 항목마다 비슷한 문제가 2개 이상 있음', () => {
   for (const q of Q) by[q.topic] = (by[q.topic] || 0) + 1;
   for (const [t, n] of Object.entries(by)) assert.ok(n >= 3, `${t}: ${n}문항`);
 });
+
+test('tests.json: 시험의 문제 id가 모두 문제 파일에 있고, 배정 반이 계정 파일에 있음', () => {
+  const T = require('../data/tests.json'), U = require('../data/users.json');
+  const qids = new Set(Q.map(q => q.id)), classes = new Set(U.map(u => u.class).filter(Boolean)), ids = new Set();
+  for (const t of T) {
+    assert.ok(t.id && !ids.has(t.id), `시험 id 중복/누락: ${t.id}`); ids.add(t.id);
+    assert.ok(t.questions.length, `${t.id}: 문항 없음`);
+    for (const id of t.questions) assert.ok(qids.has(id), `${t.id}: 없는 문제 ${id}`);
+    for (const c of t.classes) assert.ok(c === '전체' || classes.has(c), `${t.id}: 계정에 없는 반 ${c}`);
+  }
+});
+
+test('계정: 역할과 반이 올바름', () => {
+  const Auth = require('../js/auth.js');
+  Auth.setUsers(require('../data/users.json'));
+  assert.equal(Auth.login('teacher', '1111').role, 'teacher');
+  const s = Auth.login('test', '1111');
+  assert.equal(s.role, 'student'); assert.equal(s.class, '1반');
+  assert.deepEqual(Auth.classes(), ['1반', '2반']);
+});

@@ -58,21 +58,35 @@
     sha256, hashPw,
     setUsers(list) {
       users = (Array.isArray(list) ? list : []).filter(u => u && typeof u.id === 'string' && typeof u.pw === 'string' && /^[0-9a-f]{64}$/.test(u.pw))
-        .map(u => ({ id: u.id.trim().toLowerCase(), name: String(u.name || u.id), pw: u.pw }));
+        .map(u => ({ id: u.id.trim().toLowerCase(), name: String(u.name || u.id), pw: u.pw,
+          role: u.role === 'teacher' ? 'teacher' : 'student', class: typeof u.class === 'string' ? u.class.trim() : '' }));
     },
     login(id, pw, keep) {
       const uid = String(id || '').trim().toLowerCase();
       const u = users.find(x => x.id === uid);
       if (!u || u.pw !== hashPw(uid, String(pw || ''))) return null;
-      const s = { id: u.id, name: u.name, at: Date.now() };
+      const s = { id: u.id, at: Date.now() };
       // '로그인 유지'를 켜지 않으면 브라우저 탭을 닫을 때 로그아웃 (공용 PC 대비)
       (keep ? local : session).set(SESSION, s);
       (keep ? session : local).del(SESSION);
-      return s;
+      return Auth.profile(u.id);
     },
+    // 이름·반·역할은 저장된 세션이 아니라 항상 계정 파일에서 읽음 (세션 위조로 선생님 권한 못 얻게)
+    profile(id) { const u = users.find(x => x.id === id); return u ? { id: u.id, name: u.name, role: u.role, class: u.class } : null; },
     current() {
       const s = session.get(SESSION, null) || local.get(SESSION, null);
-      return s && users.some(u => u.id === s.id) ? s : null;
+      return s ? Auth.profile(s.id) : null;
+    },
+    users() { return users.map(u => Auth.profile(u.id)); },
+    classes() { return [...new Set(users.filter(u => u.role === 'student' && u.class).map(u => u.class))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })); },
+    // 이 기기(브라우저)에 저장된 모든 학생의 시험 결과 (공용 PC에서 선생님이 모아 보기용)
+    resultsOnThisDevice() {
+      const out = [];
+      for (const u of users) {
+        const r = local.get(`gq.u.${u.id}.results`, null);
+        if (r && typeof r === 'object') for (const res of Object.values(r)) if (res && res.testId) out.push({ user: Auth.profile(u.id), result: res });
+      }
+      return out;
     },
     logout() { local.del(SESSION); session.del(SESSION); },
 

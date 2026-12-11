@@ -114,7 +114,7 @@ main{padding-block:24px 48px}
 .verdict.correct{background:var(--ok-soft);color:var(--ok)}.verdict.wrong{background:var(--bad-soft);color:var(--bad)}.verdict.review{background:var(--warn-soft);color:var(--warn)}
 .verdict span{font-size:15px;font-weight:600;color:var(--mut)}
 .fres{display:grid;gap:6px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;margin-top:8px}
-.fres.correct{border-left-color:var(--ok)}.fres.wrong,.fres.empty{border-left-color:var(--bad)}.fres.review{border-left-color:var(--warn)}
+.fres.correct{border-left-color:var(--ok)}.fres.wrong,.fres.blank{border-left-color:var(--bad)}.fres.review{border-left-color:var(--warn)}
 .fres ul{margin:0;padding-left:4px;list-style:none;font-size:14.5px}
 .pass{color:var(--ok)}.fail{color:var(--bad)}
 .model{background:var(--brand-soft);border-radius:8px;padding:6px 10px;font-size:15px}
@@ -175,6 +175,85 @@ body:not([data-auth=out]) .login{display:none}
 .expl.strong{background:var(--warn-soft);border-left:4px solid var(--warn)}
 .expl.strong b{color:var(--warn)}
 
+/* 역할별 메뉴 */
+body:not([data-role=teacher]) [data-for=teacher],body:not([data-role=student]) [data-for=student]{display:none!important}
+.pill.blue{background:var(--brand)}
+.sec{font-size:18px;margin:26px 0 12px}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.item.static{cursor:default}.item.static:hover{border-color:var(--line)}
+
+/* 시험 목록 */
+.tests{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.test-card{display:grid;gap:8px;align-content:start;border-top:4px solid var(--brand)}
+.test-card.done{border-top-color:var(--ok)}
+.test-card h3{margin:0;font-size:19px;line-height:1.35}
+.test-card p{margin:0}
+.test-card .btn{justify-self:start}
+.score-line b{font-size:28px;color:var(--brand)}
+.self{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.big-score{font-size:22px;color:var(--brand)}.big-score small{font-size:14px;color:var(--mut)}
+
+/* 응시 화면 */
+.exam-bar{position:sticky;top:76px;z-index:4;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 18px;margin-bottom:10px}
+.progress{font-weight:700;color:var(--brand);font-size:15px}
+.exam-list{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.xq{display:grid;gap:14px}
+.exam-end{margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.exam-end p{margin:0;font-weight:600}
+
+/* 성적표 */
+.report-actions{margin-bottom:12px}
+.report{display:grid;gap:22px;padding:0;overflow:hidden}
+.report > section,.report > .report-sum,.report > .report-grid{padding-inline:clamp(16px,3vw,28px)}
+.report > :last-child{padding-bottom:clamp(16px,3vw,28px)}
+.report-head{background:linear-gradient(120deg,var(--brand),#3b6cff);color:#fff;padding:clamp(18px,3vw,28px);display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.report-head small{font-weight:700;opacity:.85;font-size:14px}
+.report-head h1{font-size:clamp(22px,3vw,30px);margin:2px 0 4px}
+.report-head p{margin:0;opacity:.9}
+.report-score b{font-size:clamp(44px,7vw,64px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.report-score span{font-size:18px;opacity:.85;margin-left:6px}
+.report-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:600px){.report-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.report-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px}
+@media(max-width:800px){.report-grid{grid-template-columns:minmax(0,1fr)}}
+.report h2{margin-bottom:10px}
+.bars{display:grid;gap:8px}
+.bar-row{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14.5px}
+.bar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-row b{text-align:right}
+.bar{height:12px;background:var(--bg);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.bar-row.low .bar i{background:var(--bad)}.bar-row.low b{color:var(--bad)}
+.weak{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.weak li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:var(--bad-soft);border-radius:10px;padding:8px 12px}
+.wrong-list{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.wrong-list > li{display:grid;gap:10px;box-shadow:none}
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th,.tbl td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.tbl th{font-size:13px;color:var(--mut);font-weight:600}
+.tbl tr.missing td{color:var(--mut)}
+
+/* 시험 출제 · 성적 */
+.assign{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@media(max-width:900px){.assign{grid-template-columns:minmax(0,1fr)}.side-col{order:-1}}
+.side-col{display:grid;gap:16px;position:sticky;top:88px}
+@media(max-width:900px){.side-col{position:static}}
+.boxes{display:flex;flex-wrap:wrap;gap:6px 16px}
+.box-opt{min-height:40px}
+.howto{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:15px}
+.howto summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.res-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+.res-grid h2{margin-bottom:10px}
+@media(max-width:900px){.res-grid{grid-template-columns:minmax(0,1fr)}}
+#view-results .page-head select{width:auto;min-width:min(100%,280px)}
+
+/* 확인 창 */
+.dialog{position:fixed;inset:0;background:rgb(10 14 25/.45);display:grid;place-items:center;padding:16px;z-index:50}
+.dialog[hidden]{display:none}
+.dialog-box{width:min(420px,100%);display:grid;gap:18px}
+.dialog-box p{margin:0;font-size:17px;font-weight:600;line-height:1.5}
+
 /* 폰: 헤더 한 줄 + 메뉴 가로 스크롤, 배너 압축 */
 @media(max-width:640px){
   .top-in{flex-wrap:nowrap;flex-direction:column;align-items:stretch;gap:4px;min-height:0;padding-block:8px 4px}
@@ -192,9 +271,15 @@ body:not([data-auth=out]) .login{display:none}
   main{padding-block:16px 40px}
   .col-head .muted{display:none}
   .prompt{font-size:17px}.box{font-size:17px;padding:14px}
+  .exam-bar{top:92px;padding:10px 12px}
+  .bar-row{grid-template-columns:minmax(0,6.5em) minmax(0,1fr) 3em}
 }
 @media print{
   .top,.hero,.foot,.no-print,.rm{display:none!important}
+  .assign{display:block}
+  .report{box-shadow:none;border:0}
+  .report-head{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .bar i,.st,.stat{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{padding:0;max-width:none}
   .sheet{border:0;padding:0;box-shadow:none}
   body{background:#fff;color:#000}
