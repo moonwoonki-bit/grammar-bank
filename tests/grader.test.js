@@ -50,3 +50,17 @@ test('배열 영작: 단어를 빼먹거나 더하면 조건 불통과', () => {
   assert.equal(G.gradeField(f, 'What I need is your support').checks[0].pass, false);
   assert.equal(G.gradeField(f, 'Now what I need is your support').status, 'review');
 });
+
+test('배열 단어 섞기: 어떤 seed에서도 정답 순서·원래 순서로 나오지 않음', () => {
+  for (const q of Q.filter(x => x.words)) {
+    const keys = q.fields[0].answers.map(a => G.normalize(a).replace(/[.!?]/g, ''));
+    for (let seed = 1; seed <= 500; seed++) {
+      const o = G.shuffleOrder(q.words, q.fields[0].answers, seed);
+      assert.deepEqual([...o].sort((a, b) => a - b), [...q.words.keys()], `${q.id}: 단어 누락`);
+      assert.ok(!keys.includes(G.normalize(o.map(i => q.words[i]).join(' '))), `${q.id} seed ${seed}: 정답 순서`);
+      assert.ok(!o.every((v, i) => v === i), `${q.id} seed ${seed}: 원래 순서`);
+    }
+  }
+  const id = 'g003', q = Q.find(x => x.id === id);
+  assert.deepEqual(G.shuffleOrder(q.words, q.fields[0].answers, G.seedOf(id)), G.shuffleOrder(q.words, q.fields[0].answers, G.seedOf(id)), '같은 seed는 같은 결과');
+});

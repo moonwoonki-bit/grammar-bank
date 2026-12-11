@@ -127,7 +127,7 @@ function renderSolver() {
     ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
     ${q.conditions?.length ? `<ol class="conds">${q.conditions.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     ${q.start ? `<p class="muted" style="margin:0">주어진 말 <b>${esc(q.start)}</b>(으)로 시작</p>` : ''}
-    ${q.words?.length ? `<div class="fields"><div class="chips" id="chips">${q.words.map((w, i) => `<button type="button" class="chip" data-i="${i}">${esc(w)}</button>`).join('')}</div>
+    ${q.words?.length ? `<div class="fields"><div class="chips" id="chips">${Grader.shuffleOrder(q.words, q.fields[0].answers, Math.random() * 2 ** 32).map(i => `<button type="button" class="chip" data-i="${i}">${esc(q.words[i])}</button>`).join('')}</div>
       <div class="actions"><button type="button" class="btn line sm" id="undoChip">한 단어 되돌리기</button><button type="button" class="btn line sm" id="resetChip">다시 배열</button></div></div>` : ''}
     <form id="answerForm" class="fields" autocomplete="off">
       ${q.fields.map((f, i) => {
@@ -218,7 +218,7 @@ function renderTest() {
       <b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
       ${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
       ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
-      ${q.words?.length ? `<div class="muted">( ${q.words.map(esc).join(' / ')} )</div>` : ''}
+      ${q.words?.length ? `<div class="muted">( ${Grader.shuffleOrder(q.words, q.fields[0].answers, Grader.seedOf(q.id)).map(i => esc(q.words[i])).join(' / ')} )</div>` : ''}
       ${q.conditions?.length ? `<ol class="conds">${q.conditions.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
       ${q.start ? `<div>→ ${esc(q.start)} ________________________________</div>` : ''}
       ${q.fields.map(f => `<div style="margin-top:10px">${esc(f.label || '')}<div class="lines"></div></div>`).join('')}

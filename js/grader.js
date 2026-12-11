@@ -87,7 +87,26 @@
     return { status, fields, score, max: q.points || 1 };
   }
 
-  const api = { normalize, countWords, runCheck, checkLabel, gradeField, gradeQuestion };
+  // 배열 영작 단어 섞기: 섞은 순서가 어떤 정답과도 같지 않게 보장. seed가 같으면 결과도 같음(시험지 인쇄용)
+  function shuffleOrder(words, answers, seed) {
+    const n = (words || []).length, idx = [...Array(n).keys()];
+    if (n < 2) return idx;
+    let a = (seed >>> 0) || 1;
+    const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const keys = (answers || []).map(x => normalize(x).replace(/[.!?]/g, ''));
+    const looksAnswer = o => { const s = normalize(o.map(i => words[i]).join(' ')); return keys.includes(s) || o.every((v, i) => v === i); };
+    let order = idx;
+    for (let tries = 0; tries < 50; tries++) {
+      order = [...idx];
+      for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+      if (!looksAnswer(order)) return order;
+    }
+    return order;
+  }
+
+  function seedOf(str) { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+
+  const api = { shuffleOrder, seedOf, normalize, countWords, runCheck, checkLabel, gradeField, gradeQuestion };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Grader = api;
 })(typeof window !== 'undefined' ? window : globalThis);
