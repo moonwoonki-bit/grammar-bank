@@ -1,0 +1,52 @@
+// 실행: node --test   (Node 18 이상, 설치할 것 없음)
+const test = require('node:test');
+const assert = require('node:assert');
+const G = require('../js/grader.js');
+const Q = require('../data/questions.json');
+
+const TYPES = ['error-fix', 'arrange', 'condition', 'transform', 'blank'];
+
+test('questions.json: 형식이 올바르고 id가 겹치지 않음', () => {
+  const ids = new Set();
+  for (const q of Q) {
+    assert.ok(q.id && !ids.has(q.id), `id 중복/누락: ${q.id}`); ids.add(q.id);
+    assert.ok(TYPES.includes(q.type), `${q.id}: type`);
+    assert.ok(q.prompt && q.topic, `${q.id}: prompt/topic`);
+    assert.ok(Array.isArray(q.fields) && q.fields.length, `${q.id}: fields`);
+    for (const f of q.fields) assert.ok(f.answers?.length, `${q.id}: answers`);
+  }
+});
+
+test('questions.json: 모든 모범 답안이 자기 문제의 조건을 통과함', () => {
+  for (const q of Q) for (const f of q.fields) for (const a of f.answers) {
+    const r = G.gradeField(f, a);
+    assert.equal(r.status, 'correct', `${q.id} "${a}"`);
+    for (const c of r.checks) assert.ok(c.pass, `${q.id} "${a}" 조건 불통과: ${c.label}`);
+  }
+});
+
+test('normalize: 대소문자·끝 문장부호·쉼표·축약형 무시', () => {
+  assert.equal(G.normalize('  If I were you , I’d go. '), G.normalize("if i were you i'd go"));
+  assert.equal(G.normalize("He doesn't know."), 'he does not know');
+});
+
+test('countWords: 축약형은 1단어', () => {
+  assert.equal(G.countWords("I don't know, really."), 4);
+  assert.equal(G.countWords('   '), 0);
+});
+
+test('채점: 정답 / 확인 필요 / 오답 / 부분 점수', () => {
+  const g004 = Q.find(q => q.id === 'g004');
+  assert.equal(G.gradeQuestion(g004, ['If I were you, I would accept the offer']).status, 'correct');
+  assert.equal(G.gradeQuestion(g004, ['If I were you, I would accept the suggestion.']).status, 'review');
+  assert.equal(G.gradeQuestion(g004, ['If I am you, I will accept it.']).status, 'wrong');
+  const g001 = Q.find(q => q.id === 'g001');
+  const r = G.gradeQuestion(g001, ['are', 'were']);
+  assert.equal(r.status, 'wrong'); assert.equal(r.score, 1);
+});
+
+test('배열 영작: 단어를 빼먹거나 더하면 조건 불통과', () => {
+  const f = Q.find(q => q.id === 'g003').fields[0];
+  assert.equal(G.gradeField(f, 'What I need is your support').checks[0].pass, false);
+  assert.equal(G.gradeField(f, 'Now what I need is your support').status, 'review');
+});
