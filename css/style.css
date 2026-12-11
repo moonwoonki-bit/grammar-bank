@@ -154,11 +154,33 @@ legend{font-weight:700;padding:0 6px}
 .foot b{color:#fff;font-size:16px}
 .foot p{margin:0;max-width:60em}
 
+/* 로그인 상태별 표시 */
+body:not([data-auth=in]) .nav,body:not([data-auth=in]) .user,body:not([data-auth=in]) #hero,body:not([data-auth=in]) main,body:not([data-auth=in]) .foot{display:none}
+body:not([data-auth=out]) .login{display:none}
+.top-in{position:relative}
+.user{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--mut)}
+.user .btn{min-height:36px;padding:0 12px;font-size:14px}
+.login{min-height:calc(100vh - 69px);display:grid;place-items:center;padding:24px 16px;background:linear-gradient(160deg,var(--brand) 0%,#3b6cff 55%,var(--bg) 55%)}
+.login-card{width:min(400px,100%);display:grid;gap:14px;padding:32px 28px}
+.login-card h1{margin:0}.login-card p{margin:0}
+.login-card .btn{width:100%;min-height:50px;font-size:17px}
+.login-card .check{font-weight:500}
+#loginMsg:empty{display:none}
+.mark.big{width:48px;height:48px;font-size:24px;border-radius:12px}
+
+#result{display:grid;gap:10px}#result:empty{display:none}
+#result .fres,#result .expl{margin-top:0}
+.notice{background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:10px 14px;font-weight:700;font-size:15px}
+.last{margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.expl.strong{background:var(--warn-soft);border-left:4px solid var(--warn)}
+.expl.strong b{color:var(--warn)}
+
 /* 폰: 헤더 한 줄 + 메뉴 가로 스크롤, 배너 압축 */
 @media(max-width:640px){
   .top-in{flex-wrap:nowrap;flex-direction:column;align-items:stretch;gap:4px;min-height:0;padding-block:8px 4px}
   .mark{width:32px;height:32px;font-size:17px}.logo-txt b{font-size:17px}
   .nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-6px}
+  .user{position:absolute;right:16px;top:10px}.user span{display:none}
   .nav::-webkit-scrollbar{display:none}
   .nav a{flex:none;padding:8px 12px;min-height:40px;font-size:15px}
   .hero-in{gap:14px;padding-block:20px}

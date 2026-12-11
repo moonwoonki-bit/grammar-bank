@@ -64,3 +64,24 @@ test('배열 단어 섞기: 어떤 seed에서도 정답 순서·원래 순서로
   const id = 'g003', q = Q.find(x => x.id === id);
   assert.deepEqual(G.shuffleOrder(q.words, q.fields[0].answers, G.seedOf(id)), G.shuffleOrder(q.words, q.fields[0].answers, G.seedOf(id)), '같은 seed는 같은 결과');
 });
+
+test('계정: test / 1111 로그인, 틀린 비밀번호 거부', () => {
+  const Auth = require('../js/auth.js');
+  Auth.setUsers(require('../data/users.json'));
+  // Node에는 localStorage가 없지만 Auth는 예외 없이 동작해야 함
+  assert.ok(Auth.login('test', '1111', false), '정상 로그인');
+  assert.ok(Auth.login(' TEST ', '1111', false), '아이디 대소문자·공백 무시');
+  assert.equal(Auth.login('test', '1112', false), null);
+  assert.equal(Auth.login('nobody', '1111', false), null);
+  assert.equal(Auth.login('', '', false), null);
+});
+
+test('users.json: 비밀번호가 원문이 아닌 해시로 저장됨', () => {
+  for (const u of require('../data/users.json')) assert.match(u.pw, /^[0-9a-f]{64}$/, `${u.id}: 해시 아님`);
+});
+
+test('문법 항목마다 비슷한 문제가 2개 이상 있음', () => {
+  const by = {};
+  for (const q of Q) by[q.topic] = (by[q.topic] || 0) + 1;
+  for (const [t, n] of Object.entries(by)) assert.ok(n >= 3, `${t}: ${n}문항`);
+});
