@@ -115,7 +115,7 @@
   <!-- 학생: 오답노트 -->
   <section id="view-notes" class="view" hidden>
     <div class="page-head">
-      <div><h1>오답노트</h1><p class="muted">틀렸거나 확인이 필요한 문제입니다. 다시 맞히면 목록에서 빠집니다. 기록은 이 기기의 브라우저에만 저장됩니다.</p></div>
+      <div><h1>오답노트</h1><p class="muted">틀렸거나 확인이 필요한 문제입니다. 다시 맞히면 목록에서 빠집니다. <span id="noteWhere"></span></p></div>
       <button id="clearRecords" class="btn line" type="button">기록 지우기</button>
     </div>
     <div id="stats" class="stats"></div>
@@ -268,11 +268,11 @@
   <a href="#students" data-tab="students" data-for="teacher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/></svg>학생</a>
   <button type="button" id="tbMy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3 21a9 9 0 0 1 18 0"/></svg>MY</button>
 </nav>
-<div id="mySheet" class="sheet no-print" hidden>
-  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="myName">
-    <div class="my-head"><div><p class="sheet-hi">안녕하세요</p><h2 id="myName"></h2></div><button type="button" class="sheet-x" id="myClose" aria-label="닫기">×</button></div>
-    <p class="sheet-dday" id="myDday"></p>
-    <div class="sheet-grid">
+<div id="mySheet" class="mysheet no-print" hidden>
+  <div class="mysheet-box" role="dialog" aria-modal="true" aria-labelledby="myName">
+    <div class="my-head"><div><p class="mysheet-hi">안녕하세요</p><h2 id="myName"></h2></div><button type="button" class="mysheet-x" id="myClose" aria-label="닫기">×</button></div>
+    <p class="mysheet-dday" id="myDday"></p>
+    <div class="mysheet-grid">
       <a href="#admin" data-for="teacher">문제 등록</a>
       <a href="#bank">문제 풀기</a>
       <button type="button" id="myPw">비밀번호 변경</button>

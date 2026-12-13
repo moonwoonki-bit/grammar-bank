@@ -805,6 +805,7 @@ async function enter(profile) {
   currentId = null; typeFilter = ''; exam = null; newAccounts = [];
   $('#userName').textContent = isTeacher() ? user.name : `${user.class ? `${user.class} ` : ''}${user.name}`;
   $('#pwBtn').hidden = Backend.mode !== 'firebase';
+  $('#noteWhere').textContent = Backend.shared ? '기록은 내 계정에 저장되어 어느 기기에서나 이어집니다.' : '기록은 이 기기의 브라우저에만 저장됩니다.';
   document.body.dataset.auth = 'in';
   document.body.dataset.role = user.role;
   lastActive = Date.now();
