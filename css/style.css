@@ -409,3 +409,37 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .foot{border-top:4px solid transparent;border-image:linear-gradient(90deg,var(--brand),var(--violet),var(--gold)) 1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .util-brand .un{font-style:normal}
+/* 폰 하단 탭바 (메가스터디·이투스 앱형 패턴) + MY 시트 */
+.tabbar,.sheet{display:none}
+@media(max-width:640px){
+  body[data-auth=in]{padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  body[data-auth=in] .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgb(16 24 40/.25);padding:4px 4px env(safe-area-inset-bottom)}
+  .tabbar>a,.tabbar>button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-height:60px;padding:6px 0 8px;font:inherit;font-size:12px;font-weight:700;color:#7a8296;text-decoration:none;background:none;border:0;cursor:pointer}
+  .tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar [aria-current=page]{color:var(--navy)}
+  .tabbar [aria-current=page] svg{stroke-width:2.3}
+  .tb-main span{display:grid;place-items:center;width:58px;height:58px;margin-top:-30px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--navy-2));box-shadow:0 8px 18px -6px rgb(42 47 122/.7);border:4px solid #fff}
+  .tb-main svg{width:26px;height:26px;stroke:#fff;fill:#fff;stroke-width:2}
+  .tabbar .tb-main{color:var(--navy)}
+  .tb-pill{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--coral);color:#fff;font-style:normal;font-size:11px;line-height:18px;text-align:center}
+  .tb-main .tb-pill{top:-28px;left:calc(50% + 14px)}
+  .tb-pill:empty{display:none}
+  body[data-auth=in] .nav{display:none}
+  body[data-auth=in] .top-in{padding-block:10px}
+  body[data-auth=in] .user .ulink{display:none}
+  .exam-bar{top:92px}
+  .sheet:not([hidden]){display:grid;align-items:end;position:fixed;inset:0;z-index:60;background:rgb(10 14 25/.45)}
+  .sheet-box{background:#fff;border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));display:grid;gap:14px;animation:up .2s ease-out}
+  @keyframes up{from{transform:translateY(30px);opacity:.4}}
+  .my-head{display:flex;justify-content:space-between;align-items:flex-start}
+  .sheet-hi{margin:0;color:var(--mut);font-size:14px;font-weight:700}
+  .my-head h2{margin:2px 0 0;border:0;padding:0;font-size:22px;color:var(--navy)}
+  .sheet-x{font-size:30px;line-height:1;background:none;border:0;color:#556;cursor:pointer;padding:0 4px}
+  .sheet-dday{margin:0;padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,var(--navy),var(--navy-2));color:#fff;font-weight:700}
+  .sheet-dday b{color:#ffd24d;font-weight:900;margin-left:4px}
+  .sheet-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sheet-grid>*{display:grid;place-items:center;min-height:52px;border-radius:12px;border:1px solid var(--line);background:#f6f7fb;font:inherit;font-size:15px;font-weight:700;color:#222a3d;text-decoration:none;cursor:pointer}
+  .sheet-grid #myOut{color:var(--coral)}
+}
+body:not([data-auth=in]) .sheet{display:none!important}
+@media(max-width:640px){#solver{scroll-margin-top:84px}}

@@ -762,6 +762,9 @@ function refreshBadges() {
   $('#noteCount').textContent = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length || '';
   $('#cartCount').textContent = cart.filter(byId).length || '';
   $('#examCount').textContent = isTeacher() ? '' : (myTests().filter(t => !results[t.id] && testQs(t).length).length || '');
+  $('#tbExam').textContent = $('#examCount').textContent;
+  $('#tbNote').textContent = $('#noteCount').textContent;
+  $('#tbCart').textContent = $('#cartCount').textContent;
 }
 
 function toggleCart(id) {
@@ -779,6 +782,7 @@ function route() {
   if (v !== 'exam' && exam) { saveDraft(); exam = null; }
   ALL_VIEWS.forEach(x => { $('#view-' + x).hidden = x !== v; });
   $('#hero').hidden = v !== 'bank';
+  document.querySelectorAll('.tabbar [data-tab]').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
 }
@@ -834,6 +838,30 @@ $('#loginForm').addEventListener('submit', e => {
   });
 });
 $('#logout').addEventListener('click', () => logout());
+
+/* 폰 하단 탭바: 바로 풀기(안 푼 문제 → 틀린 문제 순), MY 시트 */
+$('#tbMain').addEventListener('click', () => {
+  const qs = all();
+  const fresh = qs.filter(q => !attempts[q.id]);
+  const wrong = qs.filter(q => attempts[q.id] && attempts[q.id].status !== 'correct');
+  const pool = fresh.length ? fresh : wrong.length ? wrong : qs;
+  if (!pool.length) return;
+  goSolve(pool[Math.floor(Math.random() * pool.length)].id);
+  requestAnimationFrame(() => $('#solver').scrollIntoView({ block: 'start' }));
+});
+const mySheet = $('#mySheet');
+const closeMy = () => { mySheet.hidden = true; };
+$('#tbMy').addEventListener('click', () => {
+  $('#myName').textContent = $('#userName').textContent + (isTeacher() ? '' : '님');
+  $('#myDday').innerHTML = $('#dday').innerHTML;
+  $('#myPw').hidden = $('#pwBtn').hidden;
+  mySheet.hidden = false;
+});
+$('#myClose').addEventListener('click', closeMy);
+mySheet.addEventListener('click', e => { if (e.target === mySheet || e.target.closest('a')) closeMy(); });
+$('#myPw').addEventListener('click', () => { closeMy(); $('#pwBtn').click(); });
+$('#myOut').addEventListener('click', () => { closeMy(); logout(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !mySheet.hidden) closeMy(); });
 
 // 자리를 비우면 자동 로그아웃 (공용 PC 대비)
 let lastActive = Date.now();

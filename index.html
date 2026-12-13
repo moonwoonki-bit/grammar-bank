@@ -258,6 +258,28 @@
   </div>
 </div>
 
+<nav class="tabbar no-print" aria-label="빠른 메뉴">
+  <a href="#bank" data-tab="bank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>홈</a>
+  <a href="#exam" data-tab="exam" data-for="student"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8M9 2h6v4H9zM6 4H5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-1M8 12l2.5 2.5L16 9"/></svg>시험<i class="tb-pill" id="tbExam"></i></a>
+  <a href="#results" data-tab="results" data-for="teacher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>성적</a>
+  <button type="button" class="tb-main" id="tbMain" data-for="student"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span>바로 풀기</button>
+  <a href="#assign" class="tb-main" data-tab="assign" data-for="teacher"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>시험 출제<i class="tb-pill" id="tbCart"></i></a>
+  <a href="#notes" data-tab="notes" data-for="student"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 10h8M8 14h8M8 18h5"/></svg>오답노트<i class="tb-pill" id="tbNote"></i></a>
+  <a href="#students" data-tab="students" data-for="teacher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3"/></svg>학생</a>
+  <button type="button" id="tbMy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3 21a9 9 0 0 1 18 0"/></svg>MY</button>
+</nav>
+<div id="mySheet" class="sheet no-print" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="myName">
+    <div class="my-head"><div><p class="sheet-hi">안녕하세요</p><h2 id="myName"></h2></div><button type="button" class="sheet-x" id="myClose" aria-label="닫기">×</button></div>
+    <p class="sheet-dday" id="myDday"></p>
+    <div class="sheet-grid">
+      <a href="#admin" data-for="teacher">문제 등록</a>
+      <a href="#bank">문제 풀기</a>
+      <button type="button" id="myPw">비밀번호 변경</button>
+      <button type="button" id="myOut">로그아웃</button>
+    </div>
+  </div>
+</div>
 <footer class="foot no-print">
   <div class="wrap foot-in">
     <div class="foot-brand"><img src="img/logo-white.png" alt="엔픽영어" width="165" height="36"><span>문법 서술형 문제은행 · 고등 영어</span></div>
