@@ -246,21 +246,64 @@ function renderHero() {
     stats = [['전체 문항', all().length], ['문법 항목', new Set(all().map(q => q.topic)).size], ['내가 푼 문제', done.length], ['내 정답률', done.length ? pct(right, done.length) + '%' : '-']];
   }
   $('#heroStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-  // 인사와 지금 할 일 바로가기
+  // 시간대 인사 + 지금 할 일 한 줄 + 바로가기
+  const h = new Date().getHours();
+  const greet = h < 5 ? '늦은 시간까지 수고 많아요' : h < 11 ? '좋은 아침이에요' : h < 17 ? '좋은 오후예요' : '좋은 저녁이에요';
   const cta = [];
+  let title, lead;
   if (isTeacher()) {
-    $('#heroHello').textContent = `${/선생님$/.test(user.name) ? user.name : `${user.name} 선생님`}, 안녕하세요`;
+    $('#heroHello').textContent = `${/선생님$/.test(user.name) ? user.name : `${user.name} 선생님`}, ${greet}`;
     const n = cart.filter(byId).length;
+    title = n ? `담은 <b>${n}문항</b>으로<br>시험을 만들 수 있어요` : '오늘 수업 준비,<br><b>여기서 한 번에</b>';
+    lead = `배정한 시험 ${tests.length}개 · 학생 ${students().length}명. 문제를 담아 분반에 배정하고, 성적은 자동으로 모입니다.`;
     cta.push(['#assign', n ? `담은 ${n}문항으로 시험 출제` : '시험 출제하기', true], ['#results', '성적 보기'], ['#students', '학생 관리']);
   } else {
-    $('#heroHello').textContent = `${user.class ? `${user.class} ` : ''}${user.name}님, 안녕하세요`;
+    $('#heroHello').textContent = `${user.class ? `${user.class} ` : ''}${user.name}님, ${greet}`;
     const todo = myTests().filter(t => !results[t.id] && testQs(t).length).length;
     const wrong = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
+    const done = Object.keys(attempts).filter(byId).length;
+    if (todo) { title = `배정된 시험이<br><b>${todo}개</b> 기다리고 있어요`; lead = '한 번에 제출하면 바로 채점되고 성적표가 나옵니다.'; }
+    else if (wrong) { title = `오답 <b>${wrong}개</b>,<br>오늘 정복해 볼까요?`; lead = '틀린 문제는 비슷한 문제로 한 번 더 연습하면 오래 갑니다.'; }
+    else if (!done) { title = '첫 문제부터<br><b>바로 채점</b>받아 보세요'; lead = '어법 수정부터 조건 영작까지, 내신 서술형을 유형별로 풉니다.'; }
+    else { title = '오늘도 한 문제씩,<br><b>정상까지</b>'; lead = `지금까지 ${done}문제를 풀었어요. 아래 바로 풀기로 이어 가세요.`; }
     if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, true]);
     if (wrong) cta.push(['#notes', `오답 ${wrong}개 다시 풀기`, !todo]);
   }
+  $('#heroTitle').innerHTML = title;
+  $('#heroLead').textContent = lead;
+  $('#heroDday').innerHTML = $('#dday').innerHTML;
+  // 첫 화면에 올 때마다 '정상 오르기' 그림을 처음부터
+  const svg = document.querySelector('.peak');
+  try { svg.setCurrentTime(0); svg.unpauseAnimations(); } catch {}
+  renderBoard();
   $('#heroCta').innerHTML = cta.map(([href, label, main]) => `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
 }
+
+/* 공지 · 시험 일정 (공지는 data/notices.json) */
+let notices = null, boardTab = 'notice';
+async function loadNotices() {
+  try { const r = await fetch('data/notices.json', { cache: 'no-cache' }); notices = r.ok ? await r.json() : []; }
+  catch { notices = []; }
+  if (!Array.isArray(notices)) notices = [];
+  if (user) renderBoard();
+}
+function renderBoard() {
+  document.querySelectorAll('.board-tabs [data-board]').forEach(b => b.setAttribute('aria-selected', b.dataset.board === boardTab));
+  const el = $('#boardList');
+  if (boardTab === 'notice') {
+    if (!notices) { el.innerHTML = '<li class="muted">불러오는 중…</li>'; return; }
+    el.innerHTML = notices.length ? notices.slice(0, 4).map(n => `<li><details><summary><span class="b-tag">${esc(n.tag || '안내')}</span><span class="b-tit">${esc(n.title)}</span><time>${esc((n.date || '').slice(5).replace('-', '.'))}</time></summary>${n.body ? `<p>${esc(n.body)}</p>` : ''}</details></li>`).join('')
+      : '<li class="muted">새 공지가 없습니다.</li>';
+  } else {
+    const list = (isTeacher() ? tests : myTests()).filter(t => testQs(t).length).slice().sort((a, b) => String(b.created).localeCompare(String(a.created))).slice(0, 4);
+    el.innerHTML = list.length ? list.map(t => {
+      const st = isTeacher() ? `<span class="b-tag">${esc(t.classes.join('·'))}</span>` : results[t.id] ? '<span class="b-tag ok">응시 완료</span>' : '<span class="b-tag hot">미응시</span>';
+      return `<li><a class="b-row" href="${isTeacher() ? '#results' : '#exam'}">${st}<span class="b-tit">${esc(t.title)}</span><time>${esc(String(t.created || '').slice(5).replace('-', '.'))}</time></a></li>`;
+    }).join('') : '<li class="muted">배정된 시험이 없습니다.</li>';
+  }
+}
+document.querySelectorAll('.board-tabs [data-board]').forEach(b => b.addEventListener('click', () => { boardTab = b.dataset.board; renderBoard(); }));
+loadNotices();
 
 function select(id, scroll = true, fromSimilar = null) {
   currentId = id ?? null; built = []; similarFrom = fromSimilar;
@@ -839,6 +882,7 @@ $('#loginForm').addEventListener('submit', e => {
   });
 });
 $('#logout').addEventListener('click', () => logout());
+$('#toAssign').addEventListener('click', () => $('#assignForm').scrollIntoView({ block: 'start', behavior: 'smooth' }));
 
 /* 폰 하단 탭바: 바로 풀기(안 푼 문제 → 틀린 문제 순), MY 시트 */
 $('#tbMain').addEventListener('click', () => {
