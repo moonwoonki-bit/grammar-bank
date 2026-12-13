@@ -9,7 +9,7 @@ const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', conditio
 const LEVELS = { 1: '기본', 2: '중급', 3: '심화' };
 const STATUS = { correct: '정답', wrong: '오답', review: '확인 필요' };
 const LONG = new Set(['arrange', 'condition', 'transform']);
-const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'courses', 'results', 'students', 'admin'] };
+const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['classes', 'bank', 'assign', 'courses', 'results', 'students', 'admin'] };
 // 유형 아이콘 (선 아이콘, 글자색을 따라감)
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS = {
@@ -20,7 +20,7 @@ const ICONS = {
   transform: svg('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
   blank: svg('<path d="M4 16h5M15 16h5"/><rect x="10" y="12" width="4" height="6" rx="1" stroke-dasharray="2 2"/><path d="M4 8h16"/>')
 };
-const ALL_VIEWS = ['bank', 'exam', 'notes', 'assign', 'courses', 'results', 'students', 'admin'];
+const ALL_VIEWS = ['classes', 'bank', 'exam', 'notes', 'assign', 'courses', 'results', 'students', 'admin'];
 
 /* ---------- 공통 ---------- */
 const $ = s => document.querySelector(s);
@@ -131,6 +131,7 @@ const testById = id => tests.find(t => t.id === id);
 const inList = (u, list) => list.includes('전체') || list.includes(u.class) || arr(u.groups).some(g => list.includes(g));
 const myTests = () => tests.filter(t => inList(user, t.classes));
 const testQs = t => t.questions.map(byId).filter(Boolean);
+const PASS = 60;   // 통과 기준 (정답률 %)
 const LEFT = '퇴원';   // 그만둔 학생: 분반을 '퇴원'으로 바꿔 두면 목록·배정·미응시에서 빠짐 (아이디는 남겨 두어 다시 쓰지 않음)
 const allStudents = () => people.filter(u => u.role === 'student');
 const students = () => allStudents().filter(u => u.class !== LEFT);
@@ -310,10 +311,11 @@ function fillFilters() {
   $('#topicList').innerHTML = topics.map(t => `<option value="${esc(t)}">`).join('');
 }
 
+let wrongOnly = false;   // 문제 찾기 '다시 풀기' 줄
 function filtered() {
   if (hw) return hw.q.map(byId).filter(Boolean);
   const q = $('#q').value.trim().toLowerCase(), tp = $('#fTopic').value, lv = $('#fLevel').value;
-  return all().filter(x =>
+  return all().filter(x => (!wrongOnly || (attempts[x.id] && attempts[x.id].status !== 'correct')) &&
     (!typeFilter || x.type === typeFilter) && (!tp || x.topic === tp) && (!lv || String(x.level) === lv) &&
     (!q || [x.topic, x.prompt, plain(x.sentence), x.korean, TYPES[x.type]].join(' ').toLowerCase().includes(q)));
 }
@@ -321,7 +323,27 @@ function filtered() {
 // 목록은 한 페이지에 PAGE개씩 (문항이 수백 개라 한 번에 그리면 느리고 찾기 어려움)
 const PAGE = 20;
 let listPage = 0, listKey = '';
+// 문제 찾기: 기본·중급·심화·다시 풀기 줄을 고르면 그 줄의 문법 항목을 이름표(문항 수)로 펼침
+function renderFinder() {
+  const lv = $('#fLevel').value, tp = $('#fTopic').value;
+  const wrong = isTeacher() ? 0 : Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
+  const rows = [['', '전체'], ['1', '기본'], ['2', '중급'], ['3', '심화'], ...(isTeacher() ? [] : [['w', `다시 풀기${wrong ? ` ${wrong}` : ''}`]])];
+  const cur = wrongOnly ? 'w' : lv;
+  $('#lvTabs').innerHTML = rows.map(([k, v]) => `<button type="button" role="tab" data-lv="${k}" aria-selected="${k === cur}">${v}</button>`).join('');
+  const base = all().filter(x => (!typeFilter || x.type === typeFilter) && (!lv || String(x.level) === lv) && (!wrongOnly || (attempts[x.id] && attempts[x.id].status !== 'correct')));
+  const n = {}; base.forEach(x => { n[x.topic] = (n[x.topic] || 0) + 1; });
+  const tps = [...topicOrder.filter(t => n[t]), ...Object.keys(n).filter(t => !topicOrder.includes(t))];
+  $('#topicPills').innerHTML = tps.length ? `<button type="button" class="pill-t${tp ? '' : ' on'}" data-tp="">전체 <small>${base.length}</small></button>` + tps.map(t => `<button type="button" class="pill-t${t === tp ? ' on' : ''}" data-tp="${esc(t)}">${esc(t)} <small>${n[t]}</small></button>`).join('')
+    : `<span class="muted">${wrongOnly ? '다시 풀 문제가 없어요.' : '조건에 맞는 문제가 없어요.'}</span>`;
+}
+$('#finder').addEventListener('click', e => {
+  const l = e.target.closest('[data-lv]'), p = e.target.closest('[data-tp]');
+  if (l) { wrongOnly = l.dataset.lv === 'w'; $('#fLevel').value = wrongOnly ? '' : l.dataset.lv; listPage = 0; renderList(); }
+  if (p) { $('#fTopic').value = p.dataset.tp; listPage = 0; renderList(); }
+});
+
 function renderList() {
+  renderFinder();
   const list = filtered();
   $('#resultCount').textContent = `${list.length}문항`;
   $('#listHint').textContent = isTeacher() ? '담기를 눌러 시험지를 만드세요' : '담은 문제로 시험을 볼 수 있어요';
@@ -379,6 +401,10 @@ function renderHero() {
     if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, !hwLeft.length]);
     if (wrong) cta.push(['#notes', `오답 ${wrong}개 다시 풀기`, !todo]);
   }
+  const ex = isTeacher() ? null : examDays().filter(x => inList(user, x.classes) && dDay(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
+  $('#heroExam').hidden = !ex;
+  if (ex) $('#heroExam').innerHTML = `<span>학교 시험</span> ${esc(ex.title)} <b>${dDay(ex.date) ? `D-${dDay(ex.date)}` : 'D-DAY'}</b> <small>${md(ex.date)}</small>`;
+  if (!isTeacher()) { $('#sideExam').textContent = myTests().filter(t => !results[t.id] && testQs(t).length).length || ''; $('#sideNote').textContent = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length || ''; }
   $('#heroTitle').innerHTML = title;
   $('#heroLead').textContent = lead;
   $('#heroStats').hidden = !isTeacher();
@@ -417,7 +443,8 @@ function continueId() {
   }
   return (qs.find(q => !attempts[q.id]) || qs.find(open))?.id || null;
 }
-document.addEventListener('click', e => { if (e.target.closest('#continueBtn')) { const id = continueId(); if (id) goSolve(id); } });
+document.addEventListener('click', e => { if (e.target.closest('#continueBtn, #sideContinue')) { const id = continueId(); if (id) goSolve(id); } });
+document.addEventListener('click', e => { const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
 
 /* ===== 강좌 과제 (학생) ===== */
 const md = d => { const x = Curriculum.parse(d); return `${x.getMonth() + 1}/${x.getDate()}(${'일월화수목금토'[x.getDay()]})`; };
@@ -447,7 +474,7 @@ function startHw(cid, no) {
   const c = courses.find(x => x.id === cid), s = c?.sessions.find(x => x.no === Number(no));
   if (!s) return;
   hw = { cid, no: s.no, name: c.name, date: s.date, q: s.q.filter(byId) };
-  typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = '';
+  typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = ''; wrongOnly = false;
   const from = Curriculum.parse(s.date).getTime();
   const first = hw.q.find(id => !(attempts[id] && attempts[id].at >= from)) || hw.q[0];
   if (location.hash !== '#bank') history.replaceState(null, '', '#bank');
@@ -623,7 +650,7 @@ function renderBoard() {
   const el = $('#boardList');
   if (boardTab === 'notice') {
     if (!notices) { el.innerHTML = '<li class="muted">불러오는 중…</li>'; return; }
-    const list = [...dbNotices.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id))), ...notices].slice(0, 5);
+    const list = [...dbNotices.filter(n => n.tag !== '시험일').slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id))), ...notices].slice(0, 5);
     const form = noticeEditing ? `<li class="n-form"><form id="noticeForm">
         <div class="n-row"><select id="nTag" aria-label="분류">${['안내', '필독', '시험', '과제', '행사'].map(t => `<option>${t}</option>`).join('')}</select><input id="nTitle" maxlength="100" required placeholder="공지 제목" aria-label="공지 제목"></div>
         <textarea id="nBody" maxlength="1000" rows="3" placeholder="내용 (선택)" aria-label="공지 내용"></textarea>
@@ -633,10 +660,11 @@ function renderBoard() {
     if (noticeEditing) $('#nTitle').focus();
   } else {
     const list = (isTeacher() ? tests : myTests()).filter(t => testQs(t).length).slice().sort((a, b) => String(b.created).localeCompare(String(a.created))).slice(0, 4);
-    el.innerHTML = list.length ? list.map(t => {
+    const exs = examDays().filter(x => (isTeacher() || inList(user, x.classes)) && dDay(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+    el.innerHTML = exs.map(x => `<li><div class="b-row"><span class="b-tag hot">${dDay(x.date) ? `D-${dDay(x.date)}` : 'D-DAY'}</span><span class="b-tit">${esc(x.title)}${isTeacher() ? ` <span class="muted">${esc(x.classes.join('·'))}</span>` : ''}</span><time>${esc(x.date.slice(5).replace('-', '.'))}</time></div></li>`).join('') + (list.length ? list.map(t => {
       const st = isTeacher() ? `<span class="b-tag">${esc(t.classes.join('·'))}</span>` : results[t.id] ? '<span class="b-tag ok">응시 완료</span>' : '<span class="b-tag hot">미응시</span>';
       return `<li><a class="b-row" href="${isTeacher() ? '#results' : '#exam'}">${st}<span class="b-tit">${esc(t.title)}</span><time>${esc(String(t.created || '').slice(5).replace('-', '.'))}</time></a></li>`;
-    }).join('') : '<li class="muted">배정된 시험이 없습니다.</li>';
+    }).join('') : (exs.length ? '' : '<li class="muted">배정된 시험이 없습니다.</li>'));
   }
 }
 document.querySelectorAll('.board-tabs [data-board]').forEach(b => b.addEventListener('click', () => { boardTab = b.dataset.board; renderBoard(); }));
@@ -802,7 +830,7 @@ function worryLine(q) {
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-goal]'); if (!g) return;
   const o = JSON.parse(g.dataset.goal);
-  hw = null; typeFilter = o.type || ''; $('#q').value = ''; fillFilters();
+  hw = null; wrongOnly = false; typeFilter = o.type || ''; $('#q').value = ''; fillFilters();
   $('#fTopic').value = o.topic; $('#fLevel').value = String(o.level || '');
   if (location.hash !== '#bank') history.replaceState(null, '', '#bank');
   renderList();
@@ -1201,6 +1229,22 @@ $('#atBuild').addEventListener('click', e => {
   });
 });
 
+document.querySelector('.make-pick').addEventListener('click', e => {
+  const b = e.target.closest('[data-make]'); if (!b) return;
+  $('#mpWrong').hidden = b.dataset.make !== 'wrong';
+  if (b.dataset.make === 'auto') { $('#autoCard').open = true; $('#autoCard').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  if (b.dataset.make === 'reading') $('#readingBank').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (b.dataset.make === 'wrong') { $('#mpClass').innerHTML = classList().map(c => `<option>${esc(c)}</option>`).join(''); $('#mpMsg').textContent = ''; }
+});
+$('#mpGo').addEventListener('click', e => busy(e.currentTarget, async () => {
+  const c = $('#mpClass').value; if (!c) return;
+  $('#mpMsg').textContent = '오답을 세는 중…';
+  const { ids } = await classWrong(students().filter(u => inList(u, [c])));
+  if (!ids.length) { $('#mpMsg').textContent = '이 반에 쌓인 오답이 없어요.'; return; }
+  $('#mpMsg').textContent = `많이 틀린 순으로 ${Math.min(15, ids.length)}문항을 담았어요.`;
+  await startWrongRetest(c, ids.slice(0, 15));
+}));
+
 function renderAssign() {
   renderAuto();
   renderSheet();
@@ -1330,7 +1374,7 @@ async function renderResults() {
   $('#resTest').innerHTML = tests.length ? tests.map(t => `<option value="${esc(t.id)}">${esc(t.title)} (${t.classes.map(esc).join(', ')})</option>`).join('') : '<option value="">배정한 시험 없음</option>';
   if (tests.some(t => t.id === cur)) $('#resTest').value = cur;
   const t = testById($('#resTest').value);
-  if (!t) { $('#resStats').innerHTML = ''; $('#resTable').innerHTML = ''; $('#resItems').innerHTML = '<p class="muted">시험을 먼저 배정하세요.</p>'; return; }
+  if (!t) { $('#resPass').textContent = ''; $('#resOX').innerHTML = ''; $('#resStats').innerHTML = ''; $('#resTable').innerHTML = ''; $('#resItems').innerHTML = '<p class="muted">시험을 먼저 배정하세요.</p>'; return; }
   $('#resTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>';
   try { resRows = (await Backend.listResults(t.id)).filter(r => r.user.role === 'student').map(r => ({ user: r.user, result: regrade(r.result) })); }
   catch (e) { $('#resTable').innerHTML = `<tbody><tr><td class="fail">${esc(e.message)}</td></tr></tbody>`; return; }
@@ -1343,16 +1387,123 @@ async function renderResults() {
 
   const taken = new Set(resRows.map(r => uidOf(r.user)));
   const missing = students().filter(u => inList(u, t.classes) && !taken.has(uidOf(u)));
+  const passed = resRows.filter(r => pct(r.result.score, r.result.max) >= PASS).length, whole = resRows.length + missing.length;
+  $('#resPass').innerHTML = whole ? `<b>${whole}명</b> 중 <b>${passed}명</b>이 통과했어요 <span class="muted">(정답률 ${PASS}% 이상${missing.length ? ` · 미응시 ${missing.length}명` : ''})</span>` : '';
+  const qsT = testQs(t);
+  $('#resOX').innerHTML = resRows.length ? `<thead><tr><th>이름</th>${qsT.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>점수</th></tr></thead><tbody>${resRows.map(r => `<tr><td>${esc(r.user.name)}</td>${qsT.map((_, i) => { const s = r.result.items[i]?.status; return `<td class="${s === 'correct' ? 'o' : s === 'review' ? 'r' : 'x'}">${s === 'correct' ? 'O' : s === 'review' ? '△' : 'X'}</td>`; }).join('')}<td><b>${r.result.score}</b></td></tr>`).join('')}</tbody>` : '';
   $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>제출</th><th></th></tr></thead><tbody>
     ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td>
       <td>${fmtDate(r.result.at)}</td><td><div class="actions"><button type="button" class="btn line sm" data-res-row="${i}">성적표</button><button type="button" class="btn line sm" data-reset-row="${i}">재응시 허용</button></div></td></tr>`).join('')}
     ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td class="muted">${Backend.shared ? '' : '이 기기 기준'}</td><td></td></tr>`).join('')}
     ${resRows.length + missing.length ? '' : '<tr><td colspan="6" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
 
+  const ps = testQs(t).map((q, i) => pct(resRows.filter(r => r.result.items[i]?.status === 'correct').length, resRows.length));
+  const low3 = new Set(ps.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]));
   $('#resItems').innerHTML = resRows.length ? testQs(t).map((q, i) => {
-    const ok = resRows.filter(r => r.result.items[i]?.status === 'correct').length, p = pct(ok, resRows.length);
-    return `<div class="bar-row${p < 50 ? ' low' : ''}"><span>${i + 1}번 · ${esc(q.topic)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}%</b></div>`;
+    const p = ps[i];
+    return `<div class="bar-row${low3.has(i) ? ' low3' : ''}"><span>${i + 1}번 · ${esc(q.topic)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}%</b></div>`;
   }).join('') : '<p class="muted">아직 응시한 학생이 없습니다.</p>';
+}
+
+/* =========================================================
+   우리 반 (선생님): 반 목록 → 과제·학생·성적·관리
+   ========================================================= */
+let clsSel = '', clsTab = 'tests';
+const examDays = () => dbNotices.filter(n => n.tag === '시험일').map(n => ({ ...n, classes: String(n.body || '').replace(/^대상:\s*/, '').split(',').map(x => x.trim()).filter(Boolean) }));
+const dDay = d => Math.round((Curriculum.parse(d) - Curriculum.parse(today())) / 864e5);
+function clsTree() {
+  const grades = gradeList(), groups = groupList();
+  // 반 그룹은 학생이 가장 많은 학년 아래에
+  const home = g => { const c = {}; students().filter(u => arr(u.groups).includes(g)).forEach(u => { c[u.class] = (c[u.class] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; };
+  const under = {}; groups.forEach(g => { (under[home(g)] ||= []).push(g); });
+  return grades.map(g => ({ name: g, kids: under[g] || [] }));
+}
+function renderClasses() {
+  const tree = clsTree(), kw = $('#clsSearch').value.trim();
+  const n = c => students().filter(u => inList(u, [c])).length;
+  const hit = c => !kw || c.includes(kw) || students().some(u => inList(u, [c]) && u.name.includes(kw));
+  if (!clsSel || !classList().includes(clsSel)) clsSel = tree[0]?.name || '';
+  $('#clsTree').innerHTML = tree.filter(t => hit(t.name) || t.kids.some(hit)).map(t => `<li><button type="button" class="ct-g${clsSel === t.name ? ' on' : ''}" data-cls="${esc(t.name)}">${esc(t.name)} <small>${n(t.name)}</small></button>
+    ${t.kids.filter(k => hit(k) || hit(t.name)).length ? `<ul>${t.kids.filter(k => hit(k) || hit(t.name)).map(k => `<li><button type="button" class="ct-k${clsSel === k ? ' on' : ''}" data-cls="${esc(k)}">${esc(k)} <small>${n(k)}</small></button></li>`).join('')}</ul>` : ''}</li>`).join('')
+    || '<li class="muted">학생 관리에서 학생을 먼저 추가하세요.</li>';
+  const c = clsSel, mem = students().filter(u => inList(u, [c])), ts = tests.filter(t => t.classes.includes(c));
+  $('#clsName').textContent = c || '반 없음';
+  const ex = examDays().filter(x => x.classes.includes(c) && dDay(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
+  $('#clsSub').innerHTML = c ? `학생 ${mem.length}명 · 배정한 시험 ${ts.length}개${ex ? ` · <b>${esc(ex.title)} D-${dDay(ex.date) || 'DAY'}</b>` : ''}` : '';
+  document.querySelectorAll('#clsTabs [data-ctab]').forEach(b => b.setAttribute('aria-selected', b.dataset.ctab === clsTab));
+  renderClsWrong(c, mem);
+  renderClsBody(c, mem, ts);
+}
+// 쌓인 오답: 이 반 학생들이 틀린 문제를 많이 틀린 순으로
+async function classWrong(mem) {
+  const atts = await Promise.all(mem.map(async u => { const ch = attCache.get(uidOf(u)); if (ch && Date.now() - ch.at < 60000) return ch.a; const a = await Backend.attemptsOf(uidOf(u)).catch(() => ({})); attCache.set(uidOf(u), { at: Date.now(), a }); return a; }));
+  const w = {}; atts.forEach(a => Object.entries(a || {}).forEach(([id, x]) => { if (id[0] !== '_' && x && x.status && x.status !== 'correct' && byId(id) && byId(id).kind !== 'reading') w[id] = (w[id] || 0) + 1; }));
+  return { ids: Object.keys(w).sort((a, b) => w[b] - w[a]), w, atts };
+}
+async function renderClsWrong(c, mem) {
+  const box = $('#clsWrong'); if (!c || !mem.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="cw-in muted">쌓인 오답을 세는 중…</div>';
+  const { ids, w } = await classWrong(mem); if (clsSel !== c) return;
+  const top = ids.slice(0, 15), many = ids.filter(id => w[id] >= 2).length;
+  box.innerHTML = ids.length ? `<div class="cw-in"><div><b>쌓인 오답 ${ids.length}문항</b> <span class="muted">${many ? `2명 이상 틀린 문제 ${many}개 · ` : ''}많이 틀린 순으로 ${top.length}문항</span></div>
+    <button type="button" class="btn sm" data-cls-retest="${esc(top.join(','))}">오답 다시 풀기 시험지 만들기 →</button></div>` : '<div class="cw-in muted">이 반에 쌓인 오답이 없어요.</div>';
+}
+function renderClsBody(c, mem, ts) {
+  const el = $('#clsBody');
+  if (!c) { el.innerHTML = ''; return; }
+  if (clsTab === 'tests') {
+    const cs = courses.filter(x => x.classes.includes(c));
+    el.innerHTML = `${cs.length ? `<h3 class="sub">강좌</h3><ul class="cls-list">${cs.map(x => `<li><b>${esc(x.name)}</b><span class="muted">${x.sessions.length}회 · ${esc(x.sessions[0]?.date || '')} ~ ${esc(x.sessions[x.sessions.length - 1]?.date || '')}</span><a class="btn line sm" href="#courses">강좌 관리</a></li>`).join('')}</ul>` : ''}
+      <h3 class="sub">배정한 시험</h3><ul class="cls-list">${ts.slice().sort((a, b) => String(b.created).localeCompare(String(a.created))).map(t => `<li><b>${esc(t.title)}</b><span class="muted">${esc(t.created || '')} · ${testQs(t).length}문항</span><button type="button" class="btn line sm" data-cls-res="${esc(t.id)}">성적 보기</button></li>`).join('') || '<li class="muted">아직 이 반에 배정한 시험이 없어요. 관리 탭의 자동 출제로 시작해 보세요.</li>'}</ul>`;
+  } else if (clsTab === 'students') {
+    el.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>아이디</th><th>이름</th><th>학년</th><th>반 그룹</th><th>푼 문제</th><th>정답률</th></tr></thead><tbody>${mem.map(u => { const a = attCache.get(uidOf(u))?.a || {}, v = Object.entries(a).filter(([k, x]) => k[0] !== '_' && x && typeof x === 'object' && byId(k)), ok = v.filter(([, x]) => x.status === 'correct').length;
+      return `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>${arr(u.groups).map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td><td>${v.length}</td><td>${v.length ? `<b class="${pct(ok, v.length) < 60 ? 'low' : ''}">${pct(ok, v.length)}%</b>` : '-'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">학생이 없습니다.</td></tr>'}</tbody></table></div>
+      <p class="muted small">학생 추가·반 변경·퇴원은 <a href="#students">학생 관리</a>에서 합니다.</p>`;
+  } else if (clsTab === 'scores') {
+    el.innerHTML = '<p class="muted">불러오는 중…</p>';
+    (async () => {
+      const rows = await Promise.all(ts.slice(-8).reverse().map(async t => { const rs = (await Backend.listResults(t.id).catch(() => [])).filter(r => r.user.role === 'student' && inList(r.user, [c])).map(r => regrade(r.result));
+        const max = testQs(t).reduce((s, q) => s + q.points, 0), avg = rs.length ? Math.round(rs.reduce((a, r) => a + r.score, 0) / rs.length * 10) / 10 : null;
+        return `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${esc(t.created || '')}</span></td><td>${rs.length} / ${mem.length}</td><td>${avg == null ? '-' : `${avg} / ${max}`}</td><td>${rs.filter(r => pct(r.score, r.max) >= PASS).length}명</td><td><button type="button" class="btn line sm" data-cls-res="${esc(t.id)}">자세히</button></td></tr>`; }));
+      if (clsSel !== c || clsTab !== 'scores') return;
+      el.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>시험</th><th>응시</th><th>평균</th><th>통과(${PASS}%↑)</th><th></th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="5" class="muted">배정한 시험이 없습니다.</td></tr>'}</tbody></table></div>`;
+    })();
+  } else {
+    const ex = examDays().filter(x => x.classes.includes(c)).sort((a, b) => a.date.localeCompare(b.date));
+    el.innerHTML = `<div class="cls-manage">
+      <div><h3 class="sub">시험지 만들기</h3><div class="actions"><button type="button" class="btn sm" data-cls-auto="${esc(c)}">이 반으로 자동 출제</button><a class="btn line sm" href="#courses">강좌 만들기</a></div></div>
+      <div><h3 class="sub">학교 시험 날짜 <span class="muted">(학생 첫 화면에 D-day로 보여요)</span></h3>
+        <ul class="cls-list">${ex.map(x => `<li><b>${esc(x.title)}</b><span class="muted">${esc(x.date)} · ${dDay(x.date) >= 0 ? `D-${dDay(x.date) || 'DAY'}` : '지남'}</span><button type="button" class="btn line sm" data-del-notice2="${esc(x.id)}">삭제</button></li>`).join('') || '<li class="muted">등록된 날짜가 없어요.</li>'}</ul>
+        <form id="exForm" class="ex-form"><input id="exTitle" maxlength="60" required placeholder="예: 치악고 1학기 중간고사"><input id="exDate" type="date" required><button type="submit" class="btn line sm">추가</button></form></div></div>`;
+  }
+}
+$('#clsSearch').addEventListener('input', renderClasses);
+$('#view-classes').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cls) { clsSel = b.dataset.cls; renderClasses(); return; }
+  if (b.dataset.ctab) { clsTab = b.dataset.ctab; renderClasses(); return; }
+  if (b.dataset.clsRes) { location.hash = '#results'; setTimeout(() => { $('#resTest').value = b.dataset.clsRes; renderResults(); }, 0); return; }
+  if (b.dataset.clsAuto) { location.hash = '#assign'; setTimeout(() => { $('#atClass').value = b.dataset.clsAuto; renderAuto(); $('#autoCard').open = true; $('#autoCard').scrollIntoView({ block: 'start' }); }, 0); return; }
+  if (b.dataset.clsRetest) { await startWrongRetest(clsSel, b.dataset.clsRetest.split(',')); return; }
+  if (b.dataset.delNotice2) {
+    if (!(await ask('이 시험 날짜를 지울까요?', '삭제'))) return;
+    busy(b, async () => { await Backend.deleteNotice(b.dataset.delNotice2); dbNotices = dbNotices.filter(n => n.id !== b.dataset.delNotice2); renderClasses(); });
+  }
+});
+$('#view-classes').addEventListener('submit', e => {
+  if (e.target.id !== 'exForm') return; e.preventDefault();
+  const title = $('#exTitle').value.trim(), date = $('#exDate').value;
+  if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const n = { id: 'x' + Date.now().toString(36), date, tag: '시험일', title, body: `대상: ${clsSel}` };
+  busy(e.submitter, async () => { await Backend.saveNotice(n); dbNotices.push(n); toast('시험 날짜를 추가했어요.'); renderClasses(); });
+});
+async function startWrongRetest(cls, ids) {
+  ids = ids.filter(byId);
+  if (!ids.length) return;
+  if (cart.length && !(await ask(`지금 담긴 ${cart.length}문항을 오답 재시험 문항으로 바꿀까요?`, '바꾸기'))) return;
+  cart = ids; saveCart(); refreshBadges();
+  location.hash = '#assign';
+  setTimeout(() => { $('#sheetTitle').value = `${cls} 오답 다시 풀기`; renderSheet(); document.querySelectorAll('#classBoxes input').forEach(x => { x.checked = x.value === cls; }); }, 0);
 }
 
 /* =========================================================
@@ -1541,17 +1692,17 @@ function route() {
   if (!user) return;
   let v = location.hash.slice(1);
   if (v === 'test') v = isTeacher() ? 'assign' : 'exam';    // 예전 주소 호환
-  if (!VIEWS[user.role].includes(v)) v = 'bank';
+  if (!VIEWS[user.role].includes(v)) v = isTeacher() ? 'classes' : 'bank';
   if (v !== 'exam' && exam) { saveDraft(); exam = null; }
   ALL_VIEWS.forEach(x => { $('#view-' + x).hidden = x !== v; });
   $('#hero').hidden = v !== 'bank';
   document.querySelectorAll('.tabbar [data-tab]').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, courses: renderCourses, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
+  ({ classes: renderClasses, bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, courses: renderCourses, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
 }
 
 function goSolve(id, from = null) {
-  typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = '';
+  typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = ''; wrongOnly = false;
   fillFilters();
   if (location.hash !== '#bank') history.replaceState(null, '', '#bank');
   currentId = id; route(); select(id, true, from);
@@ -1691,7 +1842,7 @@ $('#solver').addEventListener('click', e => {
   else if (t.id === 'retry') { select(currentId, false, similarFrom); $('#solver').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   else if (t.id === 'similar') {
     const id = t.dataset.id, from = currentId;
-    if (!filtered().some(q => q.id === id)) { typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = ''; fillFilters(); renderList(); }
+    if (!filtered().some(q => q.id === id)) { typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = ''; wrongOnly = false; fillFilters(); renderList(); }
     select(id, true, from);
   }
   else if (t.id === 'accept') {

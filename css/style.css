@@ -868,3 +868,122 @@ mark.wbad{background:transparent;color:inherit;border:1.5px solid var(--bad);bor
 .r-grid button{width:100%;min-height:38px;border:0;background:none;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
 .r-grid button:disabled{color:var(--mut);font-weight:400;cursor:default}
 .r-grid button[aria-pressed=true]{background:var(--brand);color:#fff}
+/* ===== 디자인 보강 3차 ===== */
+/* 밑줄 탭 (공통) */
+.u-tabs{display:flex;gap:4px 18px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 14px}
+.u-tabs button{background:none;border:0;padding:10px 2px;font:inherit;font-size:15.5px;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:2.5px solid transparent;margin-bottom:-1px}
+.u-tabs button[aria-selected=true]{color:var(--ink);font-weight:800;border-bottom-color:var(--brand)}
+/* 유형 탭: 밑줄 방식 */
+.tabs{display:flex;gap:2px 22px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
+.tab{min-height:0;padding:10px 2px;border:0;border-radius:0;background:none;gap:8px;border-bottom:2.5px solid transparent;margin-bottom:-1px;color:var(--mut)}
+.tab .ico{width:auto;height:auto;background:none!important;color:inherit!important;border-radius:0}
+.tab .ico svg{width:19px;height:19px}
+.tab-txt{display:flex;align-items:baseline;gap:4px}
+.tab[aria-selected=true]{background:none;color:var(--ink);border-color:var(--brand);border-bottom-color:var(--brand)}
+.tab:hover{color:var(--ink)}
+@media(max-width:640px){.tabs{gap:2px 16px;margin-inline:0;padding:0}.tab{flex-direction:row}}
+/* 문제 찾기: 난이도 줄 + 문법 항목 이름표 */
+.finder{margin:0 0 16px}
+.lv-tabs{margin-bottom:10px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill-t{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:5px 12px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+.pill-t small{color:var(--mut);font-weight:500;margin-left:2px}
+.pill-t:hover{border-color:var(--silver)}
+.pill-t.on{background:var(--brand);border-color:var(--brand);color:#fff}.pill-t.on small{color:#d5d6e0}
+@media(max-width:640px){.pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.pill-t{flex:none}}
+/* 우리 반 */
+.cls-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;align-items:start}
+.cls-side{padding:14px;display:grid;gap:10px;position:sticky;top:124px}
+.cls-tree,.cls-tree ul{list-style:none;margin:0;padding:0}
+.cls-tree ul{margin:2px 0 6px 10px;border-left:1px solid var(--line);padding-left:6px}
+.cls-tree button{width:100%;display:flex;justify-content:space-between;align-items:baseline;background:none;border:0;border-radius:8px;padding:7px 10px;font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+.cls-tree .ct-g{font-weight:800;font-size:15.5px}
+.cls-tree .ct-k{font-weight:500;font-size:14px;color:var(--mut)}
+.cls-tree small{font-size:12px;color:var(--mut);font-weight:500}
+.cls-tree button:hover{background:var(--bg)}
+.cls-tree button.on{background:var(--brand-soft);color:var(--brand)}
+.cls-main{display:grid;gap:14px}
+.cw-in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 18px;border-radius:12px;background:var(--navy);color:#fff}
+.cw-in .muted{color:#c9cad6}
+.cw-in.muted{background:var(--card);border:1px solid var(--line);color:var(--mut)}
+.cw-in .btn{background:#fff;color:var(--navy);border-color:#fff}
+.cls-card{padding:20px 22px}
+.cls-head h1{font-size:24px;margin:0}
+.cls-head p{margin:2px 0 10px}
+.cls-head b{color:var(--brand)}
+h3.sub{font-size:15px;margin:14px 0 8px}
+h3.sub:first-child{margin-top:0}
+.cls-list{list-style:none;margin:0;padding:0;display:grid}
+.cls-list li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.cls-list li .muted{font-size:13.5px}
+.cls-list li>.btn,.cls-list li>a.btn{margin-left:auto}
+.cls-manage{display:grid;gap:18px}
+.ex-form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ex-form input{flex:1 1 200px;min-height:40px}
+.cls-body .tbl b.low{color:var(--bad)}
+@media(max-width:860px){.cls-layout{grid-template-columns:minmax(0,1fr)}.cls-side{position:static}.cls-tree{display:flex;flex-wrap:wrap;gap:4px}.cls-tree>li{display:contents}.cls-tree ul{display:contents}.cls-tree button{width:auto;border:1px solid var(--line);border-radius:99px;padding:5px 12px;gap:6px}}
+/* 성적 */
+.res-pass{margin:0 0 12px;font-size:19px;font-weight:400}
+.res-pass b{font-weight:800}
+.res-pass .muted{font-size:14px}
+.bar-row .bar i{background:var(--silver)}
+.bar-row.low3 .bar i{background:var(--brand)}.bar-row.low3 b{color:var(--brand)}
+.res-ox-card{margin-top:16px;padding:18px 20px}
+.res-ox-card h2{font-weight:400;margin-bottom:10px}.res-ox-card h2 b{font-weight:800}
+.tbl.ox th,.tbl.ox td{text-align:center;padding:6px 8px;min-width:34px}
+.tbl.ox td:first-child,.tbl.ox th:first-child{text-align:left;white-space:nowrap}
+.tbl.ox td.o{color:var(--ok);font-weight:800}.tbl.ox td.x{color:var(--bad);font-weight:800;background:var(--bad-soft)}.tbl.ox td.r{color:var(--warn);font-weight:800}
+/* 시험 출제 시작 */
+.make-pick{margin-bottom:16px}
+.make-pick h2{font-weight:400;font-size:19px;margin:0 0 10px}.make-pick h2 b{font-weight:800}
+.mp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.mp{display:grid;gap:4px;text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:inherit;color:var(--ink);cursor:pointer;text-decoration:none}
+.mp b{font-size:16px}.mp span{font-size:13.5px;color:var(--mut)}
+.mp:hover{border-color:var(--brand);box-shadow:inset 0 -2px 0 var(--brand)}
+.mp-wrong{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}
+.mp-wrong select{width:auto;min-width:180px;min-height:40px}
+@media(max-width:760px){.mp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 시험지 미리보기: 큰 화면은 A4 두 단 */
+@media screen and (min-width:1200px){
+  #view-assign .sheet{background:var(--card);box-shadow:0 1px 2px rgb(16 24 40/.06),0 8px 28px -12px rgb(16 24 40/.25)}
+  #view-assign .sheet-list{columns:2;column-gap:28px;column-rule:1px solid var(--line);display:block;padding-left:0;counter-reset:pq;font-size:14.5px}
+  #view-assign .sheet-list>li{list-style:none;break-inside:avoid;margin:0 0 22px;counter-increment:pq;position:relative;padding-left:22px}
+  #view-assign .sheet-list>li::before{content:counter(pq) ".";position:absolute;left:0;top:0;font-weight:900}
+  #view-assign .sheet-list>li.p-block,#view-assign .sheet-list>li.empty{counter-increment:none;padding-left:0;break-inside:auto}
+  #view-assign .sheet-list>li.p-block::before,#view-assign .sheet-list>li.empty::before{content:none}
+  #view-assign .sheet-list .rm-wrap{float:none;justify-content:flex-end;margin:0 0 4px}
+}
+/* 학생 큰 화면 홈: 왼쪽 바로가기 · 가운데 과제 · 오른쪽 새 소식 */
+.st-side{display:none}
+@media(min-width:1100px){
+  body[data-role=student] .st-home{display:grid;grid-template-columns:190px minmax(0,1fr) 340px;grid-template-areas:"side today news" "side growth news";gap:16px;align-items:start;margin-bottom:18px}
+  body[data-role=student] .st-home .home-row{display:contents}
+  body[data-role=student] .st-side{display:grid;grid-area:side;padding:8px;gap:2px;position:sticky;top:124px}
+  body[data-role=student] .today-card{grid-area:today;margin:0}
+  body[data-role=student] .growth{grid-area:growth}
+  body[data-role=student] .st-home .board{grid-area:news}
+  body[data-role=student] .board-tabs{flex-wrap:wrap}
+  body[data-role=student] .board-list summary,body[data-role=student] .board-list .b-row{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"tag time" "tit tit";gap:2px 8px;align-items:center}
+  body[data-role=student] .board-list .b-tag{grid-area:tag;justify-self:start}
+  body[data-role=student] .board-list time{grid-area:time;justify-self:end;font-size:12.5px}
+  body[data-role=student] .board-list .b-tit{grid-area:tit;white-space:normal}
+}
+body.hw-on #view-bank .st-side{display:none!important}
+.st-side a,.st-side button{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;text-decoration:none;font:inherit;font-weight:700;font-size:15px;color:var(--ink);background:none;border:0;cursor:pointer;text-align:left}
+.st-side a:hover,.st-side button:hover{background:var(--brand-soft);color:var(--brand)}
+.st-side .pill{font-style:normal}
+/* 학교 시험 D-day 한 줄 */
+.hero-exam{margin:0 0 6px;font-size:14px;color:#e3e4ee;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.hero-exam span{font-size:12px;font-weight:700;padding:1px 8px;border:1px solid rgb(255 255 255/.35);border-radius:99px}
+.hero-exam b{color:#fff;font-weight:900}
+.hero-exam small{color:#a8a9ad}
+/* 움직임 줄이기: 연속 학습일은 정지된 작은 표시 */
+.g-stack i{animation:none!important}
+.g-streak.on{font-size:12.5px;padding:2px 8px}
+.tab{box-shadow:none}
+.tab[aria-selected=true] .ico{background:none!important;color:var(--brand)!important}
+@media(min-width:1100px){
+  body[data-role=student] .st-home .board{grid-template-columns:minmax(0,1fr);gap:8px;margin:0}
+  body[data-role=student] .st-home .board-tabs{border-bottom:1px solid var(--line)}
+}
+#view-bank .filters{grid-template-columns:minmax(0,1fr);display:grid}

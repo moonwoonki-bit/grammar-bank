@@ -30,7 +30,8 @@
       <span class="logo-sub">문법 서술형<br>문제은행</span>
     </a>
     <nav class="nav" aria-label="메뉴">
-      <a href="#bank" data-view="bank">문제 풀기</a>
+      <a href="#classes" data-view="classes" data-for="teacher">우리 반</a>
+      <a href="#bank" data-view="bank"><span data-for="student">문제 풀기</span><span data-for="teacher">문제 찾기</span></a>
       <a href="#exam" data-view="exam" data-for="student">시험<span id="examCount" class="pill"></span></a>
       <a href="#notes" data-view="notes" data-for="student">오답노트<span id="noteCount" class="pill"></span></a>
       <a href="#assign" data-view="assign" data-for="teacher">시험 출제<span id="cartCount" class="pill blue"></span></a>
@@ -81,6 +82,7 @@
 <section id="hero" class="hero no-print">
   <div class="wrap hero-in">
     <div class="hero-main">
+      <p class="hero-exam" id="heroExam" hidden></p>
       <p class="hello"><span id="heroHello"></span></p>
       <h1 id="heroTitle">문법 서술형, <br>쓰고 바로 채점받으세요</h1>
       <p class="lead" id="heroLead">어법 수정부터 조건 영작까지 내신 서술형 유형별로 풀고, 틀린 문제는 오답노트에서 다시 풉니다.</p>
@@ -94,6 +96,14 @@
 
   <!-- 문제 풀기 -->
   <section id="view-bank" class="view">
+    <div class="st-home">
+    <nav class="st-side card" data-for="student" aria-label="바로가기">
+      <a href="#todayCard" data-jump="todayCard">오늘 과제</a>
+      <button type="button" id="sideContinue">이어서 풀기</button>
+      <a href="#exam">시험 <i class="pill" id="sideExam"></i></a>
+      <a href="#exam" data-jump-reading="1">독해</a>
+      <a href="#notes">오답노트 <i class="pill" id="sideNote"></i></a>
+    </nav>
     <section class="today-card card" id="todayCard" data-for="student" aria-label="오늘 과제" hidden>
       <div class="today-head"><h2>오늘 <b>과제</b></h2><div class="today-act" id="todayAct"></div></div>
       <div id="hwToday" class="hw-today" hidden></div>
@@ -116,13 +126,18 @@
       <div class="g-chart" id="gChart" aria-hidden="true"></div>
     </section>
     </div>
+    </div>
     <div class="tabs" id="typeTabs" role="tablist" aria-label="유형"></div>
     <div class="filters" role="search">
       <input id="q" type="search" placeholder="문장, 문법 항목으로 검색" aria-label="검색">
-      <select id="fTopic" aria-label="문법 항목"></select>
-      <select id="fLevel" aria-label="난이도">
+      <select id="fTopic" aria-label="문법 항목" hidden></select>
+      <select id="fLevel" aria-label="난이도" hidden>
         <option value="">난이도 전체</option><option value="1">기본</option><option value="2">중급</option><option value="3">심화</option>
       </select>
+    </div>
+    <div class="finder" id="finder">
+      <div class="u-tabs lv-tabs" role="tablist" id="lvTabs"></div>
+      <div class="pills" id="topicPills"></div>
     </div>
     <div id="hwBar" class="hw-bar" hidden></div>
     <div class="split">
@@ -161,6 +176,26 @@
     <ol id="notesList" class="list wide"></ol>
   </section>
 
+  <!-- 선생님: 우리 반 (반 목록 → 과제·학생·성적·관리) -->
+  <section id="view-classes" class="view" hidden>
+    <div class="cls-layout">
+      <aside class="card cls-side" aria-label="반 목록">
+        <input id="clsSearch" type="search" placeholder="반·학생 이름 검색" aria-label="반 검색">
+        <ul id="clsTree" class="cls-tree"></ul>
+      </aside>
+      <div class="cls-main">
+        <div id="clsWrong" class="cls-wrong"></div>
+        <div class="card cls-card">
+          <div class="cls-head"><div><h1 id="clsName"></h1><p class="muted" id="clsSub"></p></div></div>
+          <div class="u-tabs" role="tablist" id="clsTabs">
+            <button type="button" role="tab" data-ctab="tests">과제</button><button type="button" role="tab" data-ctab="students">학생</button><button type="button" role="tab" data-ctab="scores">성적</button><button type="button" role="tab" data-ctab="manage">관리</button>
+          </div>
+          <div id="clsBody" class="cls-body"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- 선생님: 시험 출제 -->
   <section id="view-assign" class="view" hidden>
     <div class="page-head no-print">
@@ -173,6 +208,16 @@
         <button id="toAssign" class="btn only-m" type="button">분반 배정 ↓</button>
       </div>
     </div>
+    <section class="make-pick no-print" aria-label="무엇을 만들까요">
+      <h2>무엇을 <b>만들까요</b></h2>
+      <div class="mp-grid">
+        <button type="button" class="mp" data-make="auto"><b>서술형 시험지</b><span>단원·문항 수를 골라 자동 출제</span></button>
+        <button type="button" class="mp" data-make="reading"><b>독해 세트</b><span>지문을 담아 독해 시험지</span></button>
+        <button type="button" class="mp" data-make="wrong"><b>오답 재시험</b><span>반이 많이 틀린 문제로</span></button>
+        <a class="mp" href="#admin"><b>문제 직접 등록</b><span>새 서술형 문제 만들기</span></a>
+      </div>
+      <div class="mp-wrong" id="mpWrong" hidden><select id="mpClass" aria-label="오답 재시험 반"></select><button type="button" class="btn sm" id="mpGo">이 반 오답으로 시험지 만들기</button><span class="muted" id="mpMsg"></span></div>
+    </section>
     <details class="card auto-card no-print" id="autoCard" open>
       <summary><h2>자동 <b>출제</b></h2><span class="muted">단원·유형·문항 수를 고르면 문제은행에서 골라 시험지를 채웁니다.</span></summary>
       <div class="auto-grid">
@@ -276,11 +321,13 @@
       <div class="page-head"><div><h1>성적</h1>
         <p class="muted" id="resNote"></p></div>
         <select id="resTest" aria-label="시험 선택"></select></div>
+      <p id="resPass" class="res-pass"></p>
       <div id="resStats" class="stats"></div>
       <div class="res-grid">
         <div class="card"><h2>학생별 점수</h2><div class="scroll"><table id="resTable" class="tbl stack"></table></div></div>
-        <div class="card"><h2>문항별 정답률</h2><div id="resItems" class="bars"></div></div>
+        <div class="card"><h2>문항별 정답률 <span class="muted small">가장 낮은 세 문항만 진하게</span></h2><div id="resItems" class="bars"></div></div>
       </div>
+      <div class="card res-ox-card"><h2>학생별 <b>문항 O/X</b></h2><div class="scroll"><table id="resOX" class="tbl ox"></table></div></div>
     </div>
     <div id="resReport" hidden></div>
   </section>
@@ -381,7 +428,8 @@
 </div>
 
 <nav class="tabbar no-print" aria-label="빠른 메뉴">
-  <a href="#bank" data-tab="bank"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>홈</a>
+  <a href="#classes" data-tab="classes" data-for="teacher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>우리 반</a>
+  <a href="#bank" data-tab="bank" data-for="student"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>홈</a>
   <a href="#exam" data-tab="exam" data-for="student"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8M9 2h6v4H9zM6 4H5a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1h-1M8 12l2.5 2.5L16 9"/></svg>시험<i class="tb-pill" id="tbExam"></i></a>
   <a href="#results" data-tab="results" data-for="teacher"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>성적</a>
   <button type="button" class="tb-main" id="tbMain" data-for="student"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span>바로 풀기</button>
