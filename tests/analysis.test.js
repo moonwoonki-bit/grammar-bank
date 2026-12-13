@@ -34,3 +34,24 @@ test('분석표: 대단원으로 묶고 단원 안의 약한 항목 이름을 �
   assert.deepEqual(d.units.map(u => [u.unit, u.n, u.p, u.mark, u.weakTopics]), [['수동태', 5, 100, 'strong', []], ['관계사', 5, 20, 'weak', ['관계대명사', '관계부사']]]);
   assert.match(A.comment(d, '김엔픽'), /수동태 단원은 안정적.*관계사\(관계대명사, 관계부사\) 단원은 정답률이 낮아/);
 });
+
+test('주간: 이번 주 시험만, 클리닉 흐름·상태, 지난 4주 대비', () => {
+  const D = 864e5, w = 100 * D;   // 그 주 월요일
+  const ok = t => ({ status: 'correct', at: t }), no = t => ({ status: 'wrong', at: t });
+  const results = [
+    { title: '3주차', self: false, score: 6, max: 10, at: w + D, items: [], questionIds: [] },
+    { title: '재시험 1차 · 3주차', self: true, score: 3, max: 4, at: w + D + 9 },
+    { title: '재시험 2차 · 3주차', self: true, score: 1, max: 1, at: w + 2 * D },
+    { title: '단어', self: false, score: 9, max: 10, at: w + 3 * D },
+    { title: '4주차', self: false, score: 5, max: 10, at: w + 4 * D },
+    { title: '지난주', self: false, score: 2, max: 10, at: w - D }];
+  const attempts = { a: ok(w + D), b: ok(w + D), f: ok(w + D), c: no(w + D), x: {}, d: no(w - 3 * D), e: no(w - 3 * D), g: no(w - 3 * D), h: ok(w - 3 * D), i: no(w - 3 * D) };
+  const Q2 = { ...Q, g: { topic: '수동태', level: 1 }, h: { topic: '수동태', level: 1 }, i: { topic: '수동태', level: 1 } };
+  const r = A.weekly({ results, attempts, qById: id => Q2[id], weekStart: w });
+  assert.deepEqual(r.tests.map(t => [t.title, t.steps, t.state]), [['3주차', [60, 75, 100], 'done'], ['단어', [90], 'pass'], ['4주차', [50], 'doing']]);
+  assert.equal(r.kpi.tests, 3); assert.equal(r.kpi.avg, 67); assert.equal(r.kpi.clinic, 'doing');
+  assert.equal(r.kpi.acc, 75); assert.equal(r.kpi.delta, 55);
+  const c = A.weeklyComment(r, '김엔픽');
+  assert.match(c, /시험 3회, 평균 67점.*3주차에서는 첫 점수 60%에서 오답 클리닉 2차까지.*4주차에서는 50%가 나와.*55%p 올랐습니다/);
+  assert.match(A.weeklyComment(A.weekly({ results: [], attempts: {}, qById, weekStart: w }), '이엔픽'), /푼 문제가 없습니다/);
+});

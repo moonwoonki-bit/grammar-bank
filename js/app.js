@@ -1747,7 +1747,7 @@ function route() {
   if (!VIEWS[user.role].includes(v)) v = isTeacher() ? 'classes' : 'bank';
   if (v !== 'exam' && exam) { saveDraft(); exam = null; }
   ALL_VIEWS.forEach(x => { $('#view-' + x).hidden = x !== v; });
-  if (v !== 'students' && anaUid) closeAnalysis();
+  if (v !== 'students' && (anaUid || wk)) closeAnalysis();
   $('#hero').hidden = v !== 'bank';
   document.querySelectorAll('.tabbar [data-tab]').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -2116,13 +2116,139 @@ async function openAnalysis(uid, days = anaDays) {
       <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 단원 우수 80% 이상 · 보완 60% 미만, ▸ 표시는 단원 안에서 60% 미만인 항목.</span><span>엔픽영어 EN·PEAK</span></footer>
     </article>`;
 }
-function closeAnalysis() { anaUid = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
+function closeAnalysis() { anaUid = null; wk = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
 $('#anaSheet').addEventListener('click', e => {
   const dd = e.target.closest('[data-ana-days]');
+  if (wk && wkClick(e)) return;
   if (dd) openAnalysis(anaUid, +dd.dataset.anaDays);
   else if (e.target.closest('#anaClose')) closeAnalysis();
   else if (e.target.closest('#anaPrint')) { document.body.classList.add('print-ana'); print(); setTimeout(() => document.body.classList.remove('print-ana'), 500); }
 });
+/* 주간 개별 리포트: 반 그룹 학생마다 그 주(월~일) A4 한 장을 정해진 양식으로 자동 작성 → 학생별 PNG(ZIP)·인쇄 */
+let wk = null;   // { group, start }
+const monday = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); };
+const wkDefault = () => monday(Date.now() - 864e5);   // 월요일엔 지난주, 그 밖엔 이번 주
+const mmdd = t => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()}`; };
+const wkDay = t => `${mmdd(t)}(${'일월화수목금토'[new Date(t).getDay()]})`;
+const wkNoteKey = (uid, start) => `wkNote:${Curriculum.key(new Date(start))}:${uid}`;
+const loadJs = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(new Error(src + ' 불러오기 실패')); document.head.appendChild(el); });
+function wkNext(u, start) {
+  const a = Curriculum.key(new Date(start + 7 * 864e5)), b = Curriculum.key(new Date(start + 14 * 864e5 - 1));
+  return courses.filter(c => inList(u, c.classes)).map(c => {
+    const ss = (c.sessions || []).filter(x => x.date >= a && x.date <= b); if (!ss.length) return '';
+    const tp = [...new Set(ss.flatMap(x => x.q).map(byId).filter(Boolean).map(q => q.topic))].slice(0, 3);
+    return `${esc(c.name)}: 과제 ${ss.length}회(${ss.map(x => '일월화수목금토'[Curriculum.parse(x.date).getDay()]).join('·')})${tp.length ? ` · ${tp.map(esc).join(', ')}` : ''}`;
+  }).filter(Boolean).join('<br>');
+}
+function wkPage(u, w, gAvg, start) {
+  const k = w.kpi, n = v => v == null ? '–' : v;
+  const auto = Analysis.weeklyComment(w, u.name), note = localStorage.getItem(wkNoteKey(uidOf(u), start));
+  const flow = t => t.steps.map((p, i) => `<b class="${i === t.steps.length - 1 && (t.state !== 'doing') ? 'ok' : ''}">${p}%</b>`).join(' → ');
+  const st = { pass: '<span class="up">통과 ✓</span>', done: '<span class="up">다 맞힘 ✓</span>', doing: '<span class="dn">클리닉 중</span>' };
+  const clin = { none: ['클리닉 없음', '80% 넘게 통과'], done: ['✓ 끝남', `${k.rounds}차에 다 맞힘`], doing: ['진행 중', k.rounds ? `${k.rounds}차까지` : '시작 전'], '': ['–', ''] }[k.clinic];
+  const dl = d => d == null ? '<td>–</td>' : `<td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${Math.abs(d)}</td>`;
+  const has = k.tests || k.solved, end = start + 7 * 864e5 - 1;
+  return `<div class="wk-pick no-print"><label><input type="checkbox" data-wk-pick="${esc(uidOf(u))}"${has ? ' checked' : ''}> ${esc(u.name)} 보내기</label>${has ? '' : '<span class="muted">이번 주 기록 없음</span>'}<button type="button" class="btn line sm" data-wk-png="${esc(uidOf(u))}">이 학생 PNG</button></div>
+  <article class="ana wk" data-wk-uid="${esc(uidOf(u))}" data-wk-name="${esc(u.name)}">
+    <header class="ana-head">
+      <div class="ana-title"><img src="img/logo.png" alt="엔픽영어" class="ana-logo"><div><h1>주간 학습 리포트</h1><p>고등 영어 · 문법 서술형</p></div></div>
+      <dl class="ana-info"><dt>학생</dt><dd><b>${esc(u.name)}</b></dd><dt>분반</dt><dd>${esc(u.class || '-')}</dd><dt>주차</dt><dd><b>${wkDay(start)} ~ ${wkDay(end)}</b></dd><dt>출력</dt><dd>${Curriculum.key(new Date()).slice(2).replace(/-/g, '.')}</dd></dl>
+      <table class="ana-sign"><tr><th>선생님</th><th>학부모</th></tr><tr><td></td><td></td></tr></table>
+    </header>
+    <div class="ana-kpi wk-kpi">
+      <div><span>이번 주 시험</span><b>${n(k.avg)}<small>${k.avg != null ? `점 · ${k.tests}회${gAvg != null ? ` · 반 평균 ${gAvg}` : ''}` : ''}</small></b></div>
+      <div><span>푼 문제 · 정답률</span><b>${k.solved}<small>문항${k.acc != null ? ` · ${k.acc}%` : ''}</small></b></div>
+      <div><span>지난 4주 대비</span><b class="${k.delta > 0 ? 'up' : k.delta < 0 ? 'dn' : ''}">${k.delta == null ? '–' : `${k.delta > 0 ? '▲' : k.delta < 0 ? '▼' : ''} ${Math.abs(k.delta)}`}<small>${k.delta == null ? '' : '%p'}</small></b></div>
+      <div><span>오답 클리닉</span><b class="${k.clinic === 'done' || k.clinic === 'none' ? 'up' : k.clinic === 'doing' ? 'dn' : ''}">${clin[0]}<small> ${clin[1]}</small></b></div>
+    </div>
+    <h2 class="ana-h"><span>1</span>이번 주 시험 <small>첫 점수 → 오답 클리닉 재시험 (다 맞힐 때까지)</small></h2>
+    <table class="ana-tbl wk-tests"><thead><tr><th class="l">시험</th><th>점수</th><th>첫 점수 → 클리닉</th><th>결과</th><th>날짜</th></tr></thead><tbody>
+    ${w.tests.map(t => `<tr><td class="l t">${esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="flow">${flow(t)}</td><td>${st[t.state]}</td><td>${mmdd(t.at)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이번 주에 본 시험이 없습니다.</td></tr>'}
+    </tbody></table>
+    <h2 class="ana-h"><span>2</span>이번 주 단원 <small>막대 = 이번 주 정답률 · 눈금 = 반 평균 · ▲▼ = 지난 4주 대비(%p)</small></h2>
+    <table class="ana-tbl ana-units wk-units"><thead><tr><th class="l">단원</th><th>문항</th><th class="w">정답률</th><th>지난 4주</th></tr></thead><tbody>
+    ${w.units.map(x => `<tr><td class="l t">${x.mark === 'weak' ? '<b class="wk">보완</b>' : x.mark === 'strong' ? '<b class="st">우수</b>' : ''}<span class="un">${esc(x.unit)}</span>${x.weakTopics.length ? `<small class="wt">▸ ${x.weakTopics.map(esc).join(', ')}</small>` : ''}</td><td>${x.n}</td><td class="w"><div class="wb">${anaBar(x.p, x.cls, x.mark)}<em>${x.p}</em></div></td>${dl(x.delta)}</tr>`).join('') || '<tr><td colspan="4" class="muted">이번 주에 푼 문법 문제가 없습니다.</td></tr>'}
+    </tbody></table>
+    <h2 class="ana-h"><span>3</span>최근 4주 누적</h2>
+    <div class="ana-sum">
+      <div class="st"><b>강점</b>${w.strong.length ? w.strong.map(x => `${esc(x.unit)} <small>${x.p}%</small>`).join(', ') : '<span class="muted">아직 없음</span>'}</div>
+      <div class="wk"><b>보완</b>${w.weak.length ? w.weak.map(x => `${esc(x.unit)} <small>${x.p}%${x.weakTopics.length ? ' · ' + x.weakTopics.slice(0, 2).map(esc).join(', ') : ''}</small>`).join(', ') : w.weakTopics.length ? w.weakTopics.map(t => `${esc(t.topic)} <small>${t.p}%</small>`).join(', ') : '<span class="muted">60% 미만 단원 없음</span>'}</div>
+    </div>
+    <h2 class="ana-h"><span>4</span>선생님 한마디 <small class="no-print">자동 작성 · 눌러서 고칠 수 있음</small></h2>
+    <p class="wk-note" contenteditable="true" spellcheck="false" data-wk-note="${esc(uidOf(u))}" data-auto="${esc(auto)}">${esc(note || auto)}</p>
+    <h2 class="ana-h"><span>5</span>다음 주</h2>
+    <p class="wk-next">${wkNext(u, start) || '수업 시간표에 맞춰 진행합니다.'}</p>
+    <footer class="ana-foot"><span>정답률은 %. 오답 클리닉 = 첫 시험 80% 이하일 때 틀린 문제를 같은 문법의 다른 문제로 다시 푸는 시험(다 맞힐 때까지). 우수 80% 이상 · 보완 60% 미만.</span><span>엔픽영어 EN·PEAK</span></footer>
+  </article>`;
+}
+async function openWeekly(group = wk?.group, start = wk?.start ?? wkDefault()) {
+  const groups = classList();
+  if (!group || !groups.includes(group)) group = groupList().find(g => g.includes('문법')) || groups[0];
+  wk = { group, start }; anaUid = null;
+  const box = $('#anaSheet'); box.hidden = false; $('#view-students').classList.add('ana-open');
+  const end = start + 7 * 864e5 - 1;
+  const mem = students().filter(u => inList(u, [group])).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  box.innerHTML = `<div class="ana-tools wk-tools no-print">
+      <button type="button" class="btn line sm" id="anaClose">← 학생 목록</button>
+      <select id="wkGroup" aria-label="대상 반">${groups.map(g => `<option${g === group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select>
+      <div class="seg"><button type="button" data-wk-move="-1" aria-label="지난주">◀</button><button type="button" class="on">${wkDay(start)} ~ ${wkDay(end)}</button><button type="button" data-wk-move="1" aria-label="다음 주"${start + 7 * 864e5 > Date.now() ? ' disabled' : ''}>▶</button></div>
+      <span class="muted" id="wkCount">${mem.length}명 불러오는 중…</span>
+      <button type="button" class="btn line sm" id="wkPrint">인쇄 / PDF</button>
+      <button type="button" class="btn sm" id="wkZip">PNG 모두 받기 (ZIP)</button></div>
+    <div id="wkPages"><p class="muted ana-loading">리포트를 만드는 중…</p></div>`;
+  scrollTo(0, 0);
+  const data = await Promise.all(mem.map(async u => {
+    const [results, attempts] = await Promise.all([Backend.resultsOfUser ? Backend.resultsOfUser(uidOf(u)).catch(() => []) : [], Backend.attemptsOf(uidOf(u)).catch(() => ({}))]);
+    return { u, results, attempts };
+  }));
+  if (!wk || wk.group !== group || wk.start !== start) return;
+  const ga = data.map(x => x.attempts);
+  const ws = data.map(x => ({ u: x.u, w: Analysis.weekly({ results: x.results, attempts: x.attempts, groupAttempts: ga, qById: byId, order: topicOrder, units: taxUnits, weekStart: start }) }));
+  const avgs = ws.map(x => x.w.kpi.avg).filter(v => v != null), gAvg = avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length) : null;
+  const act = ws.filter(x => x.w.kpi.tests || x.w.kpi.solved).length;
+  $('#wkCount').textContent = `${mem.length}명 · 기록 있음 ${act} · 없음 ${mem.length - act}`;
+  $('#wkPages').innerHTML = ws.map(x => wkPage(x.u, x.w, gAvg, start)).join('') || '<p class="muted ana-loading">이 반에 학생이 없습니다.</p>';
+}
+async function wkPng(el) {
+  await loadJs('js/vendor/html2canvas.min.js');
+  const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+  return new Promise(ok => c.toBlob(ok, 'image/png'));
+}
+const md4 = t => { const x = new Date(t); return String(x.getMonth() + 1).padStart(2, '0') + String(x.getDate()).padStart(2, '0'); };
+const wkSpan = start => `${md4(start)}-${md4(start + 6 * 864e5)}`;
+const wkFile = (name, start) => `${name}_주간리포트_${wkSpan(start)}.png`;
+const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.hidden = true; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
+function wkClick(e) {
+  const mv = e.target.closest('[data-wk-move]');
+  if (mv) { openWeekly(wk.group, wk.start + (+mv.dataset.wkMove) * 7 * 864e5); return true; }
+  const one = e.target.closest('[data-wk-png]');
+  if (one) { const el = $(`article[data-wk-uid="${CSS.escape(one.dataset.wkPng)}"]`); busy(one, async () => saveBlob(await wkPng(el), wkFile(el.dataset.wkName, wk.start))); return true; }
+  if (e.target.closest('#wkPrint')) {
+    [...document.querySelectorAll('#wkPages article')].forEach(a => a.classList.toggle('no-print', !$(`[data-wk-pick="${CSS.escape(a.dataset.wkUid)}"]`)?.checked));
+    document.body.classList.add('print-ana'); print(); setTimeout(() => document.body.classList.remove('print-ana'), 500); return true;
+  }
+  const zb = e.target.closest('#wkZip');
+  if (zb) {
+    busy(zb, async () => {
+      const pick = [...document.querySelectorAll('#wkPages article')].filter(a => $(`[data-wk-pick="${CSS.escape(a.dataset.wkUid)}"]`)?.checked);
+      if (!pick.length) { toast('보낼 학생을 골라 주세요.'); return; }
+      await loadJs('js/vendor/jszip.min.js');
+      const zip = new JSZip();
+      for (const [i, a] of pick.entries()) { zb.textContent = `만드는 중 ${i + 1}/${pick.length}`; zip.file(wkFile(a.dataset.wkName, wk.start), await wkPng(a)); }
+      saveBlob(await zip.generateAsync({ type: 'blob' }), `주간리포트_${wk.group}_${wkSpan(wk.start)}.zip`);
+      toast(`${pick.length}명 리포트를 내려받았습니다.`);
+    });
+    return true;
+  }
+  return false;
+}
+$('#anaSheet').addEventListener('change', e => { if (e.target.id === 'wkGroup') openWeekly(e.target.value, wk.start); });
+$('#anaSheet').addEventListener('input', e => {
+  const p = e.target.closest('[data-wk-note]'); if (!p) return;
+  const t = p.textContent.trim(), key = wkNoteKey(p.dataset.wkNote, wk.start);
+  if (!t || t === p.dataset.auto) localStorage.removeItem(key); else localStorage.setItem(key, t);
+});
+$('#wkOpen').addEventListener('click', () => openWeekly());
 $('#stuTable').addEventListener('click', e => {
   const an = e.target.closest('[data-ana]'); if (an) { openAnalysis(an.dataset.ana); return; }
   const ed = e.target.closest('[data-stu-edit]'), sv = e.target.closest('[data-stu-save]'), lv = e.target.closest('[data-stu-leave]');

@@ -1055,7 +1055,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-units .un{font-weight:700}
 .ana-units small.wt{display:block;font-size:10px;color:#b25e00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .ana-bar{position:relative;flex:1;height:7px;background:#eceff5;border-radius:4px}
-.ana-bar i{position:absolute;inset:0 auto 0 0;background:#252261;border-radius:4px}
+.ana-bar i{position:absolute;top:0;bottom:0;left:0;background:#252261;border-radius:4px}
 .ana-bar.strong i{background:var(--a-st)}.ana-bar.weak i{background:var(--a-wk)}
 .ana-bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:#151a26;margin-left:-1px}
 .ana-comment p{margin:0 0 2px;line-height:1.6}
@@ -1063,6 +1063,27 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-foot span:last-child{white-space:nowrap}
 .ana-foot{display:flex;justify-content:space-between;gap:16px;margin-top:10px;padding-top:6px;border-top:1px solid #dfe3ec;font-size:9.5px;color:#7a8090}
 .ana-loading{padding:40px;text-align:center}
+/* 주간 개별 리포트 */
+.wk-tools{max-width:none;justify-content:center}.wk-tools #wkPrint{margin-left:auto}
+.wk-tools select{height:36px;width:auto;flex:none;padding:0 32px 0 12px}
+.wk-tools .seg{flex:none}
+.seg button:disabled{opacity:.35}
+.wk-pick label{display:flex;align-items:center;gap:8px;margin:0}.wk-pick input{width:18px;height:18px;margin:0;flex:none}
+.ana.wk .ana-tbl{font-variant-numeric:normal}
+.wk-pick{display:flex;align-items:center;gap:12px;width:794px;max-width:100%;margin:22px auto 6px;font-weight:600}
+.wk-pick .btn{margin-left:auto}
+.ana.wk{min-height:1123px;display:flex;flex-direction:column}
+.ana.wk .ana-foot{margin-top:auto}
+.wk-kpi{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ana .up{color:#0f8a4a}.ana .dn{color:#d62d2d}
+.wk-tests th:nth-child(2){width:54px}.wk-tests th:nth-child(3){width:220px}.wk-tests th:nth-child(4){width:82px}.wk-tests th:nth-child(5){width:44px}
+.wk-tests .flow b{display:inline-block;padding:0 6px;border-radius:4px;background:#fdecec;color:#d62d2d;font-size:11px}
+.wk-tests .flow b.ok{background:#e6f6ed;color:#0f8a4a}
+.wk-units th:nth-child(2){width:40px}.wk-units th:nth-child(3){width:240px}.wk-units th:nth-child(4){width:64px}
+.wk-units td:last-child{font-weight:700}
+.wk-note{margin:0;border:1px solid #dfe3ec;border-radius:8px;padding:10px 12px;line-height:1.7;font-size:13px;outline:none}
+.wk-note:focus{border-color:#252261;background:#fbfbfe}
+.wk-next{margin:0;background:#f4f6fb;border-radius:8px;padding:8px 12px;line-height:1.6}
 @media print{
   body.print-ana>*:not(main),body.print-ana main>*:not(#view-students),body.print-ana #view-students>*:not(#anaSheet){display:none!important}
   body.print-ana{background:#fff}
@@ -1070,6 +1091,8 @@ body.hw-on #view-bank .st-side{display:none!important}
   @page{size:A4;margin:10mm}
   .ana{box-shadow:none;padding:0;width:auto}
   .ana *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ana.wk{min-height:0;break-after:page}.ana.wk:last-of-type{break-after:auto}
+  .wk-note{border-color:#dfe3ec;background:none}
 }
 /* 오답 클리닉 3차부터: 경고 + 개념 복습 */
 .rt-warn{margin:0 0 18px;padding:18px;border-radius:14px;background:var(--warn-soft);border:1px solid light-dark(#f5d48a,#5c4716)}
