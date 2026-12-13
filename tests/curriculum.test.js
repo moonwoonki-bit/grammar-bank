@@ -25,8 +25,8 @@ test('과제 구성: 회당 25문항, 한 회차 안에 중복 없음, 같은 se
 });
 
 test('과제 구성: 문제은행보다 회당 문항이 많으면 은행 크기로 줄임, 조건 필터', () => {
-  const p = C.plan(Q, { start: '2026-12-21', days: [2], weeks: 1, per: 25, types: ['arrange'] }, 'x');
   const n = Q.filter(q => q.type === 'arrange').length;
+  const p = C.plan(Q, { start: '2026-12-21', days: [2], weeks: 1, per: n + 10, types: ['arrange'] }, 'x');
   assert.equal(p.sessions[0].q.length, n);
   p.sessions[0].q.forEach(id => assert.equal(Q.find(q => q.id === id).type, 'arrange'));
 });
