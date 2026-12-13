@@ -12,19 +12,27 @@ service cloud.firestore {
     // 처음 설정 때 선생님 계정을 만들 수 있는 로그인 주소 (tools/firebase-setup.js가 만듦)
     function teacherEmails() { return ['teacher@enpeak.example.com']; }
     function str(v, max) { return v is string && v.size() <= max; }
+    // 반 그룹(문법·수특·기출… 여러 반): 목록, 12개 이하
+    function groupsOk(d) { return !('groups' in d) || (d.groups is list && d.groups.size() <= 12); }
+    // 이 시험/강좌 대상인지: 학년 분반 또는 반 그룹 중 하나라도 들어 있으면
+    function inClasses(cls) {
+      let p = profile();
+      return p.class in cls || '전체' in cls || p.get('groups', []).hasAny(cls);
+    }
 
     // 계정 정보: 이름·분반·역할
     match /users/{uid} {
       allow get: if isTeacher() || (signedIn() && request.auth.uid == uid);
       allow list: if isTeacher();
       allow create: if isTeacher()
-        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'role'])
+        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'role'])
         && str(request.resource.data.loginId, 40) && str(request.resource.data.name, 40) && str(request.resource.data.class, 40)
+        && groupsOk(request.resource.data)
         && request.resource.data.role == 'student';
       allow update: if isTeacher() && resource.data.role == 'student'
-        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'role'])
+        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'role'])
         && request.resource.data.loginId == resource.data.loginId
-        && str(request.resource.data.name, 40) && str(request.resource.data.class, 40)
+        && str(request.resource.data.name, 40) && str(request.resource.data.class, 40) && groupsOk(request.resource.data)
         && request.resource.data.role == 'student';
       allow delete: if isTeacher() && resource.data.role == 'student';
       // 처음 설정: 지정된 선생님 로그인으로 자기 문서를 만들 때만
@@ -85,8 +93,7 @@ service cloud.firestore {
         && str(request.resource.data.answers, 50000) && str(request.resource.data.items, 20000)
         && (request.resource.data.self == true
             || (exists(/databases/$(db)/documents/tests/$(request.resource.data.testId))
-                && (profile().class in get(/databases/$(db)/documents/tests/$(request.resource.data.testId)).data.classes
-                    || '전체' in get(/databases/$(db)/documents/tests/$(request.resource.data.testId)).data.classes)));
+                && inClasses(get(/databases/$(db)/documents/tests/$(request.resource.data.testId)).data.classes)));
       allow update: if false;
       allow delete: if isTeacher();
     }
@@ -104,8 +111,7 @@ service cloud.firestore {
     match /readingPacks/{tid} {
       allow read: if isTeacher()
         || (isMember() && exists(/databases/$(db)/documents/tests/$(tid))
-            && (profile().class in get(/databases/$(db)/documents/tests/$(tid)).data.classes
-                || '전체' in get(/databases/$(db)/documents/tests/$(tid)).data.classes));
+            && inClasses(get(/databases/$(db)/documents/tests/$(tid)).data.classes));
       allow create, update: if isTeacher() && request.resource.data.keys().hasOnly(['data']) && str(request.resource.data.data, 900000);
       allow delete: if isTeacher();
     }

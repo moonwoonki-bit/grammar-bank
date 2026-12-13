@@ -728,3 +728,5 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
   #view-assign .pchoices{font-size:9.4pt;margin-top:1mm}
   #view-assign .key-list .ev{font-style:italic}
 }
+#stuTable .tag{font-size:12px;padding:1px 7px;margin:1px 0}
+#stuTable .stu-edit input{width:100%;min-height:34px;padding:4px 8px}

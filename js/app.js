@@ -127,10 +127,12 @@ const isTeacher = () => user?.role === 'teacher';
 const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id))];
 const byId = id => rItems.get(id) || all().find(q => q.id === id);
 const testById = id => tests.find(t => t.id === id);
-const myTests = () => tests.filter(t => t.classes.includes(user.class) || t.classes.includes('전체'));
+// 대상인지: 학년 분반(class) 또는 반 그룹(groups: 문법·수특·기출 등 여러 반) 중 하나라도 들어 있으면
+const inList = (u, list) => list.includes('전체') || list.includes(u.class) || arr(u.groups).some(g => list.includes(g));
+const myTests = () => tests.filter(t => inList(user, t.classes));
 const testQs = t => t.questions.map(byId).filter(Boolean);
 const students = () => people.filter(u => u.role === 'student');
-const classList = () => sortKo([...new Set(students().map(u => u.class).filter(Boolean))]);
+const classList = () => sortKo([...new Set(students().flatMap(u => [u.class, ...arr(u.groups)]).filter(Boolean))]);
 const uidOf = u => u.uid || u.id;
 
 /* ---------- 독해: 지문·문항은 회원 전용 서버 칸에서만 받음 (선생님은 은행 전체, 학생은 배정된 시험 묶음) ---------- */
@@ -179,7 +181,7 @@ async function loadUserData() {
   catch (e) { courses = []; courseErr = e.message || String(e); rulesOld = e.code === 'denied'; }
   try { dbNotices = await Backend.listNotices(); } catch (e) { dbNotices = []; if (e.code === 'denied') rulesOld = true; }
 }
-const myCourses = () => courses.filter(c => c.classes.includes(user.class) || c.classes.includes('전체'));
+const myCourses = () => courses.filter(c => inList(user, c.classes));
 const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog, ...(resetAt ? { _reset: resetAt } : {}) });
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const saveCart = () => Backend.saveMine('cart', cart);
@@ -489,7 +491,7 @@ function renderCourseList() {
 }
 async function loadCourseStat(c, el) {
   const today = Curriculum.key(new Date());
-  const who = students().filter(u => c.classes.includes(u.class) || c.classes.includes('전체'));
+  const who = students().filter(u => inList(u, c.classes));
   if (!who.length) { el.innerHTML = '<p class="muted">이 강좌 분반에 학생이 없습니다.</p>'; return; }
   let rows;
   try { rows = await Promise.all(who.map(async u => ({ u, p: Curriculum.progress(c, await Backend.attemptsOf(uidOf(u))) }))); }
@@ -1172,7 +1174,7 @@ async function renderResults() {
     .map(([k, v, c]) => `<div class="stat ${c || ''}">${k}<b>${v}</b></div>`).join('');
 
   const taken = new Set(resRows.map(r => uidOf(r.user)));
-  const missing = students().filter(u => (t.classes.includes(u.class) || t.classes.includes('전체')) && !taken.has(uidOf(u)));
+  const missing = students().filter(u => inList(u, t.classes) && !taken.has(uidOf(u)));
   $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>제출</th><th></th></tr></thead><tbody>
     ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td>
       <td>${fmtDate(r.result.at)}</td><td><div class="actions"><button type="button" class="btn line sm" data-res-row="${i}">성적표</button><button type="button" class="btn line sm" data-reset-row="${i}">재응시 허용</button></div></td></tr>`).join('')}
@@ -1189,20 +1191,27 @@ async function renderResults() {
    학생 관리 (선생님)
    ========================================================= */
 const stuStat = {};   // 학생별 푼 문제·정답률 (학생 관리 화면을 열 때 한 번 불러옴)
+let stuEdit = null;   // 반 수정 중인 학생 uid
 function renderStudents() {
   if (Date.now() - (renderStudents.t || 0) > 60000) { Object.keys(stuStat).forEach(k => delete stuStat[k]); renderStudents.t = Date.now(); }   // 1분 지나면 새로 불러옴
   $('#stuNote').textContent = Backend.mode === 'firebase'
-    ? '아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다. 학생은 로그인 후 비밀번호를 바꿀 수 있어요.'
+    ? '아이디는 분반이 예비고1~3이면 ep101·ep201·ep301처럼 학년별로, 그 밖에는 enpeak001부터 붙습니다. 처음 비밀번호는 모두 1111이고, 로그인 후 바꿀 수 있어요. 여러 반(문법·수특·기출 등)은 표의 [수정]에서 반 그룹으로 넣으세요.'
     : '로컬 모드에서는 화면에서 계정을 만들 수 없습니다. 명단을 tools/roster.js로 넣거나 서버 모드로 바꾸세요.';
   $('#stuForm').hidden = Backend.mode !== 'firebase';
   const classes = classList(), cur = $('#stuClass').value;
   $('#stuClass').innerHTML = '<option value="">분반 전체</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('#stuClass').value = classes.includes(cur) ? cur : '';
-  const list = students().filter(u => !$('#stuClass').value || u.class === $('#stuClass').value);
+  const list = students().filter(u => !$('#stuClass').value || inList(u, [$('#stuClass').value]));
   $('#stuCount').textContent = `${list.length}명`;
   const cell = u => { const st = stuStat[uidOf(u)]; return st ? [st.n, st.n ? `<b class="${st.p < 60 ? 'low' : st.p >= 80 ? 'hi' : ''}">${st.p}%</b>` : '-'] : ['…', '…']; };
-  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th><th>푼 문제</th><th>정답률</th></tr></thead><tbody>
-    ${list.map(u => { const [n, p] = cell(u); return `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">학생이 없습니다.</td></tr>'}</tbody>`;
+  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th><th>반 그룹</th><th>푼 문제</th><th>정답률</th><th></th></tr></thead><tbody>
+    ${list.map(u => { const [n, p] = cell(u); return stuEdit === uidOf(u)
+      ? `<tr class="stu-edit"><td>${esc(u.id)}</td><td><input id="seName" value="${esc(u.name)}" aria-label="이름"></td><td><input id="seClass" value="${esc(u.class)}" aria-label="분반" list="groupOpts"></td>
+         <td colspan="3"><input id="seGroups" value="${esc(arr(u.groups).join(', '))}" aria-label="반 그룹 (쉼표로 구분)" placeholder="예: 문법 기본 A(화), 고2 기출 C(목)"></td>
+         <td><button type="button" class="btn sm" data-stu-save="${esc(uidOf(u))}">저장</button> <button type="button" class="btn line sm" data-stu-cancel>취소</button></td></tr>`
+      : `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="반 그룹">${arr(u.groups).map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td>
+         <td>${Backend.updateStudent ? `<button type="button" class="btn line sm" data-stu-edit="${esc(uidOf(u))}">수정</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">학생이 없습니다.</td></tr>'}</tbody>
+    <datalist id="groupOpts">${classList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
   const done = list.map(u => stuStat[uidOf(u)]).filter(st => st && st.n);
   if (done.length) $('#stuCount').textContent = `${list.length}명 · 평균 정답률 ${Math.round(done.reduce((a, st) => a + st.p, 0) / done.length)}%`;
   const need = list.filter(u => !stuStat[uidOf(u)]);
@@ -1233,10 +1242,15 @@ function parseRosterLines(text) {
     return { line: n + 1, class: a, name: b };
   });
 }
-function nextLoginIds(count) {
-  let max = 0;
-  for (const u of people) { const m = String(u.id).match(/^enpeak(\d{3,})$/); if (m) max = Math.max(max, +m[1]); }
-  return Array.from({ length: count }, (_, i) => `enpeak${String(max + 1 + i).padStart(3, '0')}`);
+// 아이디: 분반이 '예비고1~3'이면 ep101·ep201·ep301처럼 학년별 번호, 아니면 enpeak001부터
+function nextLoginIds(classes) {
+  const used = new Set(people.map(u => String(u.id)));
+  return classes.map(c => {
+    const g = String(c).match(/예비고\s*([123])/)?.[1];
+    const make = n => (g ? `ep${g}${String(n).padStart(2, '0')}` : `enpeak${String(n).padStart(3, '0')}`);
+    let n = 1; while (used.has(make(n))) n++;
+    const id = make(n); used.add(id); return id;
+  });
 }
 const START_PW = '1111';   // 학생 처음 비밀번호
 
@@ -1613,7 +1627,7 @@ $('#stuForm').addEventListener('submit', e => {
     const key = (n, c) => `${n}\u0000${c}`, have = new Set(students().map(u => key(u.name, u.class)));
     const dup = [], fresh = [];
     for (const r of rows) { if (have.has(key(r.name, r.class))) dup.push(r); else { have.add(key(r.name, r.class)); fresh.push(r); } }
-    const ids = nextLoginIds(fresh.length);
+    const ids = nextLoginIds(fresh.map(r => r.class));
     const list = fresh.map((r, i) => ({ loginId: ids[i], password: START_PW, name: r.name, class: r.class }));
     const done = list.length ? await Backend.createStudents(list) : [];
     const ok = done.filter(d => d.ok), fail = done.filter(d => !d.ok);
@@ -1623,6 +1637,21 @@ $('#stuForm').addEventListener('submit', e => {
     $('#stuMsg').textContent = `${ok.length}명 만들었습니다.${dup.length ? ` 이미 있는 학생 ${dup.length}명은 건너뜀: ${dup.map(d => `${d.name}(${d.class})`).join(', ')}.` : ''}${fail.length ? ` 실패 ${fail.length}명: ${fail.map(f => `${f.name}(${f.error})`).join(', ')}` : ''}`;
     renderStudents();
   });
+});
+$('#stuTable').addEventListener('click', e => {
+  const ed = e.target.closest('[data-stu-edit]'), sv = e.target.closest('[data-stu-save]');
+  if (ed) { stuEdit = ed.dataset.stuEdit; renderStudents(); return; }
+  if (e.target.closest('[data-stu-cancel]')) { stuEdit = null; renderStudents(); return; }
+  if (sv) {
+    const name = $('#seName').value.trim(), cls = $('#seClass').value.trim();
+    const groups = [...new Set($('#seGroups').value.split(/[,，]/).map(x => x.trim()).filter(Boolean))];
+    if (!name || !cls) { toast('이름과 분반을 입력하세요.', true); return; }
+    if (groups.length > 12 || groups.some(g => g.length > 40)) { toast('반 그룹은 12개까지, 하나에 40자까지예요.', true); return; }
+    busy(sv, async () => {
+      await Backend.updateStudent(sv.dataset.stuSave, { name, class: cls, groups });
+      people = await Backend.listUsers(); stuEdit = null; renderStudents(); toast('저장했습니다.');
+    });
+  }
 });
 $('#printAccounts').addEventListener('click', () => {
   document.body.classList.add('print-accounts');
@@ -1671,7 +1700,7 @@ renderDday();
 
 /* 성적 백업: 학생별 풀이 현황 + 시험 점수를 엑셀에서 열리는 CSV로 (무료 서버는 자동 백업이 없음) */
 async function exportGrades() {
-  const list = students().filter(u => !$('#stuClass').value || u.class === $('#stuClass').value);
+  const list = students().filter(u => !$('#stuClass').value || inList(u, [$('#stuClass').value]));
   const ts = tests.filter(t => !t.self);
   const byTest = await Promise.all(ts.map(t => Backend.listResults(t.id).catch(() => [])));
   const rows = await Promise.all(list.map(async u => {
@@ -1680,9 +1709,9 @@ async function exportGrades() {
     const n = s => v.filter(([, x]) => x.status === s).length;
     const last = v.reduce((m, [, x]) => Math.max(m, Number(x.at) || 0), 0);
     const tests = byTest.map(rs => { const r = rs.find(r => uidOf(r.user) === uidOf(u)); return r ? `${r.result.score}/${r.result.max}` : ''; });
-    return [u.id, u.name, u.class, v.length, n('correct'), n('review'), n('wrong'), v.length ? Math.round(n('correct') / v.length * 100) + '%' : '', last ? dayKey(last) : '', ...tests];
+    return [u.id, u.name, u.class, arr(u.groups).join(' / '), v.length, n('correct'), n('review'), n('wrong'), v.length ? Math.round(n('correct') / v.length * 100) + '%' : '', last ? dayKey(last) : '', ...tests];
   }));
-  const head = ['아이디', '이름', '분반', '푼 문제', '정답', '검토', '오답', '정답률', '최근 학습일', ...ts.map(t => t.title)];
+  const head = ['아이디', '이름', '분반', '반 그룹', '푼 문제', '정답', '검토', '오답', '정답률', '최근 학습일', ...ts.map(t => t.title)];
   const cell = x => { const s = String(x ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
   download(csv, `enpeak-grades-${dayKey(Date.now())}.csv`, 'text/csv;charset=utf-8');   // 한글 파일명은 일부 브라우저가 무시

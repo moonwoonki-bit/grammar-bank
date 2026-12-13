@@ -217,7 +217,7 @@
       const d = await getDoc(`users/${tok.uid}`);
       if (!d) return null;
       const u = docData(d);
-      return { id: u.loginId || idOf(''), uid: tok.uid, name: u.name || u.loginId, role: u.role === 'teacher' ? 'teacher' : 'student', class: u.class || '' };
+      return { id: u.loginId || idOf(''), uid: tok.uid, name: u.name || u.loginId, role: u.role === 'teacher' ? 'teacher' : 'student', class: u.class || '', groups: Array.isArray(u.groups) ? u.groups : [] };
     }
 
     // 내 기록은 문서 하나(userdata/{uid})에 모아 저장, 잦은 저장은 묶어서 보냄 (무료 한도 절약)
@@ -331,7 +331,7 @@
       async resetResult(testId, uid) { await delDoc(`results/${testId}__${uid}`); },
       async listUsers() {
         if (me.role !== 'teacher') return [me];
-        return (await listDocs('users')).map(d => { const u = docData(d); return { id: u.loginId, uid: docId(d), name: u.name, role: u.role === 'teacher' ? 'teacher' : 'student', class: u.class || '' }; })
+        return (await listDocs('users')).map(d => { const u = docData(d); return { id: u.loginId, uid: docId(d), name: u.name, role: u.role === 'teacher' ? 'teacher' : 'student', class: u.class || '', groups: Array.isArray(u.groups) ? u.groups : [] }; })
           .sort((a, b) => String(a.id).localeCompare(String(b.id)));
       },
       async classes() {
@@ -346,7 +346,7 @@
             const r = await fetch(`${AUTH}/accounts:signUp?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(s.loginId), password: pwOf(s.password), returnSecureToken: true }) });
             const b = await r.json().catch(() => ({}));
             if (!r.ok) { out.push({ ...s, ok: false, error: String(b?.error?.message || '').includes('EMAIL_EXISTS') ? '이미 있는 아이디' : '생성 실패' }); continue; }
-            await setDoc(`users/${b.localId}`, { loginId: s.loginId, name: s.name, class: s.class, role: 'student' });
+            await setDoc(`users/${b.localId}`, { loginId: s.loginId, name: s.name, class: s.class, groups: s.groups || [], role: 'student' });
             out.push({ ...s, uid: b.localId, ok: true });
           } catch (e) { out.push({ ...s, ok: false, error: e.message }); }
         }
@@ -366,7 +366,7 @@
       async getPack(tid) { const d = await getDoc(`readingPacks/${tid}`); return d ? json(docData(d).data, null) : null; },
       async savePack(tid, pack) { await setDoc(`readingPacks/${tid}`, { data: JSON.stringify(pack) }); },
       async deletePack(tid) { try { await delDoc(`readingPacks/${tid}`); } catch (e) { if (e.code !== 'notfound') throw e; } },
-      async updateStudent(uid, patch) { const cur = (await this.listUsers()).find(u => u.uid === uid); await setDoc(`users/${uid}`, { loginId: cur.id, name: patch.name ?? cur.name, class: patch.class ?? cur.class, role: cur.role }); }
+      async updateStudent(uid, patch) { const cur = (await this.listUsers()).find(u => u.uid === uid); await setDoc(`users/${uid}`, { loginId: cur.id, name: patch.name ?? cur.name, class: patch.class ?? cur.class, groups: patch.groups ?? cur.groups ?? [], role: cur.role }); }
     };
   }
 
