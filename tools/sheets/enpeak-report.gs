@@ -107,6 +107,7 @@ function onOpen() {
     .addItem('리포트 채우기 (Winter_ 탭 전체)', 'fillAllSheets')
     .addSeparator()
     .addItem('문법반 학생 카드에 문법 줄 추가 (지금 탭)', 'addGrammarRows')
+    .addItem('문법반 학생 카드에 문법 줄 추가 (Winter_ 탭 전체)', 'addGrammarRowsAll')
     .addItem('선생님 계정 설정', 'setLogin')
     .addItem('매일 밤 자동 채우기 켜기/끄기', 'toggleNightly')
     .addToUi();
@@ -223,30 +224,37 @@ function toggleNightly() {
 }
 
 // 사이트에 계정이 있는 학생 카드에 문법 줄 추가 (이미 있으면 건너뜀)
-function addGrammarRows() {
-  var ui = SpreadsheetApp.getUi(), sh = SpreadsheetApp.getActiveSheet();
-  var students = loadData_(Date.now()).students;
-  var v = sh.getDataRange().getValues(), cards = findCards(v);
-  var rows = {};   // 카드 머리줄 → 그 행의 모든 주차 카드
-  cards.forEach(function (c) { (rows[c.row] = rows[c.row] || []).push(c); });
-  var heads = Object.keys(rows).map(Number).sort(function (a, b) { return b - a; });   // 아래부터 넣어야 위쪽 행 번호가 안 바뀜
-  var added = [];
-  heads.forEach(function (r) {
-    var first = rows[r][0];
-    if (!matchStudent(students, first.name, first.cls) || findLabel(v, first, CFG.labelTopic)) return;
-    var anchor = findLabel(v, first, CFG.afterLabel);
-    if (!anchor) return;
-    sh.insertRowAfter(anchor.row + 1);
-    var at = anchor.row + 2;
-    rows[r].forEach(function (c) {
-      sh.getRange(at, c.col + 1).setValue(CFG.labelTopic);
-      sh.getRange(at, c.col + 2).clearContent();
-      sh.getRange(at, c.col + 3).setValue(CFG.labelTest);
-      sh.getRange(at, c.col + 4).clearContent();
+function addGrammarRows() { SpreadsheetApp.getUi().alert(addRows_([SpreadsheetApp.getActiveSheet()])); }
+function addGrammarRowsAll() {
+  var all = SpreadsheetApp.getActive().getSheets().filter(function (s) { return s.getName().indexOf(CFG.sheetPrefix) === 0; });
+  SpreadsheetApp.getUi().alert(addRows_(all));
+}
+function addRows_(sheets) {
+  var students = loadData_(Date.now()).students, lines = [];
+  sheets.forEach(function (sh) {
+    var v = sh.getDataRange().getValues(), cards = findCards(v);
+    var rows = {};   // 카드 머리줄 → 그 행의 모든 주차 카드
+    cards.forEach(function (c) { (rows[c.row] = rows[c.row] || []).push(c); });
+    var heads = Object.keys(rows).map(Number).sort(function (a, b) { return b - a; });   // 아래부터 넣어야 위쪽 행 번호가 안 바뀜
+    var added = [];
+    heads.forEach(function (r) {
+      var first = rows[r][0];
+      if (!matchStudent(students, first.name, first.cls) || findLabel(v, first, CFG.labelTopic)) return;
+      var anchor = findLabel(v, first, CFG.afterLabel);
+      if (!anchor) return;
+      sh.insertRowAfter(anchor.row + 1);
+      var at = anchor.row + 2;
+      rows[r].forEach(function (c) {
+        sh.getRange(at, c.col + 1).setValue(CFG.labelTopic);
+        sh.getRange(at, c.col + 2).clearContent();
+        sh.getRange(at, c.col + 3).setValue(CFG.labelTest);
+        sh.getRange(at, c.col + 4).clearContent();
+      });
+      added.push(first.name);
     });
-    added.push(first.name);
+    if (added.length) lines.push(sh.getName() + ': ' + added.reverse().join(', '));
   });
-  ui.alert(added.length ? '문법 줄을 넣은 학생 ' + added.length + '명: ' + added.reverse().join(', ') : '새로 넣을 학생이 없습니다. (사이트 계정과 이름이 같은 학생만 넣습니다)');
+  return lines.length ? '문법 줄을 넣었습니다.\n' + lines.join('\n') : '새로 넣을 학생이 없습니다. (사이트 계정과 이름이 같은 학생만 넣습니다)';
 }
 
 if (typeof module !== 'undefined') module.exports = { parsePeriod: parsePeriod, findCards: findCards, findLabel: findLabel, summarizeWeek: summarizeWeek, matchStudent: matchStudent };
