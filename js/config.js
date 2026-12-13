@@ -3,10 +3,10 @@
  *          'firebase' → 무료 Firebase 서버 사용 (기기 상관없이 기록·성적 공유, 진짜 로그인)
  */
 window.GQ_CONFIG = {
-  backend: 'local',
+  backend: 'firebase',
   firebase: {
-    apiKey: '',        // Firebase 콘솔 > 프로젝트 설정 > 웹 앱의 apiKey
-    projectId: ''      // 예: enpeak-grammar
+    apiKey: 'AIzaSyB0OIPotla8ttpzbzfBS_oYCuIkl-iRsj0',   // 공개해도 되는 값 (보호는 보안 규칙이 맡음)
+    projectId: 'enpeakryan'
   },
   // 로그인 아이디 enpeak001 → 내부적으로 enpeak001@enpeak.example.com 으로 처리 (메일은 보내지 않음)
   loginDomain: 'enpeak.example.com',
