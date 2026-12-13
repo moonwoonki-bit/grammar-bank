@@ -128,7 +128,7 @@ const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id)
 const byId = id => rItems.get(id) || all().find(q => q.id === id);
 const testById = id => tests.find(t => t.id === id);
 // 대상인지: 학년 분반(class) 또는 반 그룹(groups: 문법·수특·기출 등 여러 반) 중 하나라도 들어 있으면
-const inList = (u, list) => list.includes('전체') || list.includes(u.class) || arr(u.groups).some(g => list.includes(g));
+const inList = (u, list) => list.includes('전체') || list.includes(u.class) || arr(u.groups).some(g => list.includes(g)) || (!!u.school && list.includes('학교:' + u.school));
 const myTests = () => tests.filter(t => inList(user, t.classes));
 const testQs = t => t.questions.map(byId).filter(Boolean);
 const PASS = 60;   // 통과 기준 (정답률 %)
@@ -137,6 +137,7 @@ const allStudents = () => people.filter(u => u.role === 'student');
 const students = () => allStudents().filter(u => u.class !== LEFT);
 const classList = () => sortKo([...new Set(students().flatMap(u => [u.class, ...arr(u.groups)]).filter(Boolean))]);
 const gradeList = () => sortKo([...new Set(students().map(u => u.class).filter(Boolean))]);
+const schoolList = () => sortKo([...new Set(students().map(u => u.school).filter(Boolean))]);
 const groupList = () => sortKo([...new Set(students().flatMap(u => arr(u.groups)).filter(Boolean))]);
 const uidOf = u => u.uid || u.id;
 
@@ -1422,14 +1423,18 @@ function renderClasses() {
   const tree = clsTree(), kw = $('#clsSearch').value.trim();
   const n = c => students().filter(u => inList(u, [c])).length;
   const hit = c => !kw || c.includes(kw) || students().some(u => inList(u, [c]) && u.name.includes(kw));
-  if (!clsSel || !classList().includes(clsSel)) clsSel = tree[0]?.name || '';
+  const sch = schoolList().map(s => '학교:' + s);
+  if (!clsSel || ![...classList(), ...sch].includes(clsSel)) clsSel = tree[0]?.name || '';
   $('#clsTree').innerHTML = tree.filter(t => hit(t.name) || t.kids.some(hit)).map(t => `<li><button type="button" class="ct-g${clsSel === t.name ? ' on' : ''}" data-cls="${esc(t.name)}">${esc(t.name)} <small>${n(t.name)}</small></button>
     ${t.kids.filter(k => hit(k) || hit(t.name)).length ? `<ul>${t.kids.filter(k => hit(k) || hit(t.name)).map(k => `<li><button type="button" class="ct-k${clsSel === k ? ' on' : ''}" data-cls="${esc(k)}">${esc(k)} <small>${n(k)}</small></button></li>`).join('')}</ul>` : ''}</li>`).join('')
     || '<li class="muted">학생 관리에서 학생을 먼저 추가하세요.</li>';
-  const c = clsSel, mem = students().filter(u => inList(u, [c])), ts = tests.filter(t => t.classes.includes(c));
-  $('#clsName').textContent = c || '반 없음';
+  const shown = sch.filter(s => hit(s) || hit(s.slice(3)));
+  if (shown.length) $('#clsTree').insertAdjacentHTML('beforeend', `<li class="ct-sec">학교</li>${shown.map(s => `<li><button type="button" class="ct-k ct-s${clsSel === s ? ' on' : ''}" data-cls="${esc(s)}">${esc(s.slice(3))} <small>${n(s)}</small></button></li>`).join('')}`);
+  const c = clsSel, isSch = c.startsWith('학교:'), mem = students().filter(u => inList(u, [c]));
+  const ts = isSch ? tests.filter(t => mem.some(u => inList(u, t.classes))) : tests.filter(t => t.classes.includes(c));
+  $('#clsName').textContent = isSch ? `${c.slice(3)} 학생` : (c || '반 없음');
   const ex = examDays().filter(x => x.classes.includes(c) && dDay(x.date) >= 0).sort((a, b) => a.date.localeCompare(b.date))[0];
-  $('#clsSub').innerHTML = c ? `학생 ${mem.length}명 · 배정한 시험 ${ts.length}개${ex ? ` · <b>${esc(ex.title)} D-${dDay(ex.date) || 'DAY'}</b>` : ''}` : '';
+  $('#clsSub').innerHTML = c ? `${isSch ? `${esc(sortKo([...new Set(mem.map(u => u.class))]).join('·'))} · ` : ''}학생 ${mem.length}명 · ${isSch ? '이 학생들이 받은' : '배정한'} 시험 ${ts.length}개${ex ? ` · <b>${esc(ex.title)} D-${dDay(ex.date) || 'DAY'}</b>` : ''}` : '';
   document.querySelectorAll('#clsTabs [data-ctab]').forEach(b => b.setAttribute('aria-selected', b.dataset.ctab === clsTab));
   renderClsWrong(c, mem);
   renderClsBody(c, mem, ts);
@@ -1471,7 +1476,7 @@ function renderClsBody(c, mem, ts) {
   } else {
     const ex = examDays().filter(x => x.classes.includes(c)).sort((a, b) => a.date.localeCompare(b.date));
     el.innerHTML = `<div class="cls-manage">
-      <div><h3 class="sub">시험지 만들기</h3><div class="actions"><button type="button" class="btn sm" data-cls-auto="${esc(c)}">이 반으로 자동 출제</button><a class="btn line sm" href="#courses">강좌 만들기</a></div></div>
+      <div><h3 class="sub">시험지 만들기</h3><div class="actions">${c.startsWith('학교:') ? '<span class="muted">학교 목록에서는 시험 날짜만 관리해요. 출제는 학년·반 그룹에서 해 주세요.</span>' : `<button type="button" class="btn sm" data-cls-auto="${esc(c)}">이 반으로 자동 출제</button>`}<a class="btn line sm" href="#courses">강좌 만들기</a></div></div>
       <div><h3 class="sub">학교 시험 날짜 <span class="muted">(학생 첫 화면에 D-day로 보여요)</span></h3>
         <ul class="cls-list">${ex.map(x => `<li><b>${esc(x.title)}</b><span class="muted">${esc(x.date)} · ${dDay(x.date) >= 0 ? `D-${dDay(x.date) || 'DAY'}` : '지남'}</span><button type="button" class="btn line sm" data-del-notice2="${esc(x.id)}">삭제</button></li>`).join('') || '<li class="muted">등록된 날짜가 없어요.</li>'}</ul>
         <form id="exForm" class="ex-form"><input id="exTitle" maxlength="60" required placeholder="예: 치악고 1학기 중간고사"><input id="exDate" type="date" required><button type="submit" class="btn line sm">추가</button></form></div></div>`;
@@ -1503,7 +1508,7 @@ async function startWrongRetest(cls, ids) {
   if (cart.length && !(await ask(`지금 담긴 ${cart.length}문항을 오답 재시험 문항으로 바꿀까요?`, '바꾸기'))) return;
   cart = ids; saveCart(); refreshBadges();
   location.hash = '#assign';
-  setTimeout(() => { $('#sheetTitle').value = `${cls} 오답 다시 풀기`; renderSheet(); document.querySelectorAll('#classBoxes input').forEach(x => { x.checked = x.value === cls; }); }, 0);
+  setTimeout(() => { $("#sheetTitle").value = `${cls.replace(/^학교:/, "")} 오답 다시 풀기`; renderSheet(); document.querySelectorAll('#classBoxes input').forEach(x => { x.checked = x.value === cls; }); }, 0);
 }
 
 /* =========================================================
@@ -1526,11 +1531,12 @@ function renderStudents() {
   renderStuGroups();
   $('#stuCount').textContent = `${list.length}명`;
   const cell = u => { const st = stuStat[uidOf(u)]; return st ? [st.n, st.n ? `<b class="${st.p < 60 ? 'low' : st.p >= 80 ? 'hi' : ''}">${st.p}%</b>` : '-'] : ['…', '…']; };
-  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th><th>반 그룹</th><th>푼 문제</th><th>정답률</th><th></th></tr></thead><tbody>
+  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th><th>학교</th><th>반 그룹</th><th>푼 문제</th><th>정답률</th><th></th></tr></thead><tbody>
     ${list.map(u => { const [n, p] = cell(u); return stuEdit === uidOf(u)
-      ? `<tr class="stu-edit"><td colspan="7">${stuEditHTML(u)}</td></tr>`
-      : `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="반 그룹">${arr(u.groups).map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td>
-         <td>${Backend.updateStudent ? `<button type="button" class="btn line sm" data-stu-edit="${esc(uidOf(u))}">수정</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">학생이 없습니다.</td></tr>'}</tbody>
+      ? `<tr class="stu-edit"><td colspan="8">${stuEditHTML(u)}</td></tr>`
+      : `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="학교">${esc(u.school || '')}</td><td data-label="반 그룹">${arr(u.groups).map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td>
+         <td>${Backend.updateStudent ? `<button type="button" class="btn line sm" data-stu-edit="${esc(uidOf(u))}">수정</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">학생이 없습니다.</td></tr>'}</tbody>
+    <datalist id="schoolOpts">${schoolList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <datalist id="gradeOpts">${[...new Set(['예비고1', '예비고2', '예비고3', ...gradeList()])].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
   const done = list.map(u => stuStat[uidOf(u)]).filter(st => st && st.n);
   if (done.length) $('#stuCount').textContent = `${list.length}명 · 평균 정답률 ${Math.round(done.reduce((a, st) => a + st.p, 0) / done.length)}%`;
@@ -1564,6 +1570,7 @@ function stuEditHTML(u) {
     <div class="se-head"><b>${esc(u.id)}</b> 정보 수정</div>
     <label>이름<input id="seName" value="${esc(u.name)}"></label>
     <label>분반(학년)<input id="seClass" value="${esc(out ? '' : u.class)}" list="gradeOpts" placeholder="예: 예비고2"></label>
+    <label>학교<input id="seSchool" value="${esc(u.school || '')}" list="schoolOpts" placeholder="예: 치악고" maxlength="40"></label>
     <fieldset class="se-groups"><legend>반 그룹 <span class="muted">(여러 개 선택)</span></legend>
       <div class="boxes">${groupBoxes('seg', arr(u.groups)) || '<span class="muted">아직 반 그룹이 없어요.</span>'}</div>
       <input id="seNew" placeholder="새 반 그룹 (여러 개는 쉼표로): 예) 수특 D(금)"></fieldset>
@@ -2022,7 +2029,7 @@ $('#stuTable').addEventListener('click', e => {
     if (cls.length > 40 || name.length > 40) { toast('이름·분반은 40자까지예요.', true); return; }
     if (!groupsOk(groups)) { toast('반 그룹은 12개까지, 하나에 40자까지예요.', true); return; }
     busy(sv, async () => {
-      await Backend.updateStudent(sv.dataset.stuSave, { name, class: cls, groups });
+      await Backend.updateStudent(sv.dataset.stuSave, { name, class: cls, groups, school: $('#seSchool').value.trim() });
       people = await Backend.listUsers(); stuEdit = null; renderStudents(); toast('저장했습니다.');
     });
   }
@@ -2083,9 +2090,9 @@ async function exportGrades() {
     const n = s => v.filter(([, x]) => x.status === s).length;
     const last = v.reduce((m, [, x]) => Math.max(m, Number(x.at) || 0), 0);
     const tests = byTest.map(rs => { const r = rs.find(r => uidOf(r.user) === uidOf(u)); return r ? `${r.result.score}/${r.result.max}` : ''; });
-    return [u.id, u.name, u.class, arr(u.groups).join(' / '), v.length, n('correct'), n('review'), n('wrong'), v.length ? Math.round(n('correct') / v.length * 100) + '%' : '', last ? dayKey(last) : '', ...tests];
+    return [u.id, u.name, u.class, u.school || '', arr(u.groups).join(' / '), v.length, n('correct'), n('review'), n('wrong'), v.length ? Math.round(n('correct') / v.length * 100) + '%' : '', last ? dayKey(last) : '', ...tests];
   }));
-  const head = ['아이디', '이름', '분반', '반 그룹', '푼 문제', '정답', '검토', '오답', '정답률', '최근 학습일', ...ts.map(t => t.title)];
+  const head = ['아이디', '이름', '분반', '학교', '반 그룹', '푼 문제', '정답', '검토', '오답', '정답률', '최근 학습일', ...ts.map(t => t.title)];
   const cell = x => { const s = String(x ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
   const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
   download(csv, `enpeak-grades-${dayKey(Date.now())}.csv`, 'text/csv;charset=utf-8');   // 한글 파일명은 일부 브라우저가 무시

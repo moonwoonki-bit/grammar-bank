@@ -988,3 +988,5 @@ body.hw-on #view-bank .st-side{display:none!important}
 }
 #view-bank .filters{grid-template-columns:minmax(0,1fr);display:grid}
 .pass-y{color:var(--ok)}.pass-n{color:var(--bad);font-weight:600}
+.cls-tree .ct-sec{font-size:12px;font-weight:700;color:var(--mut);padding:12px 10px 4px;letter-spacing:.04em;border-top:1px solid var(--line);margin-top:8px}
+@media(max-width:860px){.cls-tree .ct-sec{display:none}}

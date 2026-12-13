@@ -14,6 +14,7 @@ service cloud.firestore {
     function str(v, max) { return v is string && v.size() <= max; }
     // 반 그룹(문법·수특·기출… 여러 반): 목록, 12개 이하
     function groupsOk(d) { return !('groups' in d) || (d.groups is list && d.groups.size() <= 12); }
+    function schoolOk(d) { return !('school' in d) || (d.school is string && d.school.size() <= 40); }
     // 이 시험/강좌 대상인지: 학년 분반 또는 반 그룹 중 하나라도 들어 있으면
     function inClasses(cls) {
       let p = profile();
@@ -25,14 +26,14 @@ service cloud.firestore {
       allow get: if isTeacher() || (signedIn() && request.auth.uid == uid);
       allow list: if isTeacher();
       allow create: if isTeacher()
-        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'role'])
+        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'school', 'role'])
         && str(request.resource.data.loginId, 40) && str(request.resource.data.name, 40) && str(request.resource.data.class, 40)
-        && groupsOk(request.resource.data)
+        && groupsOk(request.resource.data) && schoolOk(request.resource.data)
         && request.resource.data.role == 'student';
       allow update: if isTeacher() && resource.data.role == 'student'
-        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'role'])
+        && request.resource.data.keys().hasOnly(['loginId', 'name', 'class', 'groups', 'school', 'role'])
         && request.resource.data.loginId == resource.data.loginId
-        && str(request.resource.data.name, 40) && str(request.resource.data.class, 40) && groupsOk(request.resource.data)
+        && str(request.resource.data.name, 40) && str(request.resource.data.class, 40) && groupsOk(request.resource.data) && schoolOk(request.resource.data)
         && request.resource.data.role == 'student';
       allow delete: if isTeacher() && resource.data.role == 'student';
       // 처음 설정: 지정된 선생님 로그인으로 자기 문서를 만들 때만
