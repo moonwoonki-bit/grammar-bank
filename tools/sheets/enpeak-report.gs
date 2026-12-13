@@ -25,6 +25,7 @@ var CFG = {
   labelRTopic: '독해 테스트',
   labelRTest: '독해 정답률',
   afterLabel: '독해 진도',          // 문법 줄(그 아래 독해 줄)을 이 줄 바로 아래에 넣음
+  afterLabels2: ['과제수행', '학습내역', '단어 2회'],   // 1·2학년 탭처럼 '독해 진도' 줄이 없는 카드는 이 줄 아래
   maxTopics: 3
 };
 
@@ -267,6 +268,7 @@ function addRows_(sheets) {
       var g = findLabel(v, first, CFG.labelTopic), rd = findLabel(v, first, CFG.labelRTopic);
       if (g && rd) return;
       var anchor = g || findLabel(v, first, CFG.afterLabel);
+      for (var k = 0; !anchor && k < CFG.afterLabels2.length; k++) anchor = findLabel(v, first, CFG.afterLabels2[k]);
       if (!anchor) return;
       var put = function (at, l1, l2) {   // at: 1부터 세는 행 번호
         sh.insertRowAfter(at - 1);
