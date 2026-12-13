@@ -132,7 +132,7 @@
       <input id="q" type="search" placeholder="문장, 문법 항목으로 검색" aria-label="검색">
       <select id="fTopic" aria-label="문법 항목" hidden></select>
       <select id="fLevel" aria-label="난이도" hidden>
-        <option value="">난이도 전체</option><option value="1">기본</option><option value="2">중급</option><option value="3">심화</option>
+        <option value="">난이도 전체</option><option value="1">하 (중3)</option><option value="2">중하 (고1)</option><option value="3">중 (고2)</option><option value="4">중상 (고3)</option><option value="5">상 (수능)</option>
       </select>
     </div>
     <div class="finder" id="finder">
@@ -224,8 +224,8 @@
         <label>대상 반<select id="atClass"></select></label>
         <label>문항 수<input id="atCount" type="number" min="1" max="60" value="20" inputmode="numeric"></label>
         <label>난이도<select id="atMix">
-          <option value="auto">반 수준에 맞춤</option><option value="even">고르게 (기본3·중급5·심화2)</option>
-          <option value="easy">쉬움 위주 (5·4·1)</option><option value="hard">어려움 위주 (1·4·5)</option></select></label>
+          <option value="auto">반 수준에 맞춤</option><option value="even">고르게 (하·중하·중·중상·상 2·2·3·2·1)</option>
+          <option value="easy">쉬움 위주 (3·3·2·1·1)</option><option value="hard">어려움 위주 (1·1·2·3·3)</option></select></label>
       </div>
       <fieldset><legend>유형</legend><div class="boxes" id="atTypes"></div></fieldset>
       <fieldset><legend>단원 <button type="button" class="linkbtn" id="atAll">전체 선택</button> · <button type="button" class="linkbtn" id="atNone">전체 해제</button></legend><div class="boxes" id="atTopics"></div></fieldset>
@@ -380,7 +380,7 @@
         <div class="row">
           <label>유형<select name="type" id="aType"></select></label>
           <label>문법 항목<input name="topic" required placeholder="예: 관계대명사" list="topicList"></label>
-          <label>난이도<select name="level"><option value="1">기본</option><option value="2" selected>중급</option><option value="3">심화</option></select></label>
+          <label>난이도<select name="level"><option value="1">하 (중3)</option><option value="2">중하 (고1)</option><option value="3" selected>중 (고2)</option><option value="4">중상 (고3)</option><option value="5">상 (수능)</option></select></label>
           <label>배점<input name="points" type="number" min="1" max="20" value="3"></label>
         </div>
         <label>발문<input name="prompt" required placeholder="다음 문장에서 어법상 틀린 부분을 찾아 바르게 고치시오."></label>

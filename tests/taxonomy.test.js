@@ -16,7 +16,7 @@ test('문제은행: 모든 문제의 문법 항목이 분류표에 있음, 난�
   const names = new Set(T.units.flatMap(u => u.topics.map(t => t.name)));
   for (const q of Q) {
     assert.ok(names.has(q.topic), `${q.id}: 분류표에 없는 항목 '${q.topic}'`);
-    assert.ok([1, 2, 3].includes(q.level), `${q.id}: level`);
+    assert.ok([1, 2, 3, 4, 5].includes(q.level), `${q.id}: level`);
     assert.ok(q.points > 0, `${q.id}: points`);
   }
 });

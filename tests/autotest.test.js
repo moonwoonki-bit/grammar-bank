@@ -8,6 +8,7 @@ test('apportion: 합과 상한을 지킴', () => {
   const o = A.apportion({ a: 1, b: 1, c: 2 }, 10, { a: 1, b: 9, c: 9 });
   assert.equal(o.a + o.b + o.c, 10); assert.equal(o.a, 1);
   assert.deepEqual(A.apportion({ 1: 30, 2: 50, 3: 20 }, 20), { 1: 6, 2: 10, 3: 4 });
+  const e = A.apportion(A.PRESETS.even, 20); assert.equal(A.LV.reduce((a, l) => a + e[l], 0), 20);
 });
 
 test('build: 고른 단원·유형 안에서 문항 수만큼, 중복 없이, 같은 seed는 같은 결과', () => {
@@ -24,7 +25,7 @@ test('build: 고른 단원·유형 안에서 문항 수만큼, 중복 없이, �
 test('build: 난이도 비율을 대체로 따름, 낸 문제는 빼고, 모자라면 알려 줌', () => {
   const o = { topics: [], types: [], count: 20, mix: A.PRESETS.hard, seed: 1 };
   const r = A.build(qs, o);
-  assert.ok(r.byLevel[3] >= 8 && r.byLevel[1] <= 4, JSON.stringify(r.byLevel));
+  assert.ok(r.byLevel[4] + r.byLevel[5] >= 9 && r.byLevel[1] + r.byLevel[2] <= 6, JSON.stringify(r.byLevel));
   const r2 = A.build(qs, { ...o, exclude: r.ids, seed: 2 });
   assert.ok(r2.ids.every(id => !r.ids.includes(id)));
   const one = [topics[0]], n = qs.filter(q => q.topic === one[0]).length;
@@ -39,9 +40,9 @@ test('반 맞춤: 약한 단원에 더 많이, 정답률로 난이도 결정', (
   assert.equal(st.topics[topics[0]].acc, 0); assert.equal(st.topics[topics[1]].acc, 100);
   const r = A.build(qs, { topics: topics.slice(0, 2), types: [], count: 12, mix: A.PRESETS.even, stats: st, weak: true, seed: 4 });
   assert.ok(r.byTopic[topics[0]] > r.byTopic[topics[1]], JSON.stringify(r.byTopic));
-  assert.equal(A.mixFor('auto', { n: 50, acc: 90 })[3], 50);
-  assert.equal(A.mixFor('auto', { n: 50, acc: 40 })[1], 50);
-  assert.equal(A.mixFor('auto', { n: 3, acc: 40 })[2], 50);
+  assert.equal(A.mixFor('auto', { n: 50, acc: 90 })[5], 30);
+  assert.equal(A.mixFor('auto', { n: 50, acc: 40 })[1], 30);
+  assert.equal(A.mixFor('auto', { n: 3, acc: 40 })[3], 30);
 });
 
 test('swap: 같은 단원·난이도의 다른 문제로', () => {

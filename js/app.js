@@ -6,7 +6,10 @@
         · 시험 출제 · 성적 · 학생 관리 · 문제 등록(선생님) · 화면 전환 · 로그인 · 시작
    ========================================================= */
 const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', condition: '조건 영작', transform: '문장 전환', blank: '빈칸 완성' };
-const LEVELS = { 1: '기본', 2: '중급', 3: '심화' };
+// 난이도 5단계: 1 하(중3) · 2 중하(고1) · 3 중(고2) · 4 중상(고3) · 5 상(수능)
+const LEVELS = { 1: '하', 2: '중하', 3: '중', 4: '중상', 5: '상' };
+const LV_FOR = { 1: '중3', 2: '고1', 3: '고2', 4: '고3', 5: '수능' };
+const LV = [1, 2, 3, 4, 5];
 const STATUS = { correct: '정답', wrong: '오답', review: '확인 필요' };
 const LONG = new Set(['arrange', 'condition', 'transform']);
 const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['classes', 'bank', 'assign', 'courses', 'results', 'students', 'admin'] };
@@ -96,7 +99,7 @@ function sanitize(list, source) {
     const err = problem(q) || (seen.has(q.id) ? '중복 id' : '');
     if (err) { console.warn(`[문제은행] ${source} 문제 건너뜀 (${q?.id ?? '?'}): ${err}`); continue; }
     seen.add(q.id);
-    out.push({ ...q, level: [1, 2, 3].includes(+q.level) ? +q.level : 2, points: +q.points > 0 ? +q.points : 1 });
+    out.push({ ...q, level: LV.includes(+q.level) ? +q.level : 3, points: +q.points > 0 ? +q.points : 1 });
   }
   return out;
 }
@@ -207,7 +210,7 @@ function regrade(res) {
 }
 
 /* ---------- 공통 조각 ---------- */
-const lvDots = n => `<span class="lv" title="${LEVELS[n]}">${[1, 2, 3].map(i => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
+const lvDots = n => `<span class="lv" title="난이도 ${LEVELS[n]} (${LV_FOR[n]})">${LV.map(i => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
 const statusMark = id => { const a = attempts[id]; return a && STATUS[a.status] ? `<span class="st ${a.status}">${STATUS[a.status]}</span>` : ''; };
 
 function itemHTML(q, opts = {}) {
@@ -324,11 +327,11 @@ function filtered() {
 // 목록은 한 페이지에 PAGE개씩 (문항이 수백 개라 한 번에 그리면 느리고 찾기 어려움)
 const PAGE = 20;
 let listPage = 0, listKey = '';
-// 문제 찾기: 기본·중급·심화·다시 풀기 줄을 고르면 그 줄의 문법 항목을 이름표(문항 수)로 펼침
+// 문제 찾기: 난이도 5단계·다시 풀기 줄을 고르면 그 줄의 문법 항목을 이름표(문항 수)로 펼침
 function renderFinder() {
   const lv = $('#fLevel').value, tp = $('#fTopic').value;
   const wrong = isTeacher() ? 0 : Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
-  const rows = [['', '전체'], ['1', '기본'], ['2', '중급'], ['3', '심화'], ...(isTeacher() ? [] : [['w', `다시 풀기${wrong ? ` ${wrong}` : ''}`]])];
+  const rows = [['', '전체'], ...LV.map(l => [String(l), LEVELS[l]]), ...(isTeacher() ? [] : [['w', `다시 풀기${wrong ? ` ${wrong}` : ''}`]])];
   const cur = wrongOnly ? 'w' : lv;
   $('#lvTabs').innerHTML = rows.map(([k, v]) => `<button type="button" role="tab" data-lv="${k}" aria-selected="${k === cur}">${v}</button>`).join('');
   const base = all().filter(x => (!typeFilter || x.type === typeFilter) && (!lv || String(x.level) === lv) && (!wrongOnly || (attempts[x.id] && attempts[x.id].status !== 'correct')));
@@ -728,7 +731,7 @@ function renderSolver() {
   el.innerHTML = `
     ${at >= 0 && list.length > 1 ? `<div class="sv-prog" aria-label="${at + 1}번째 / ${list.length}문항"><span><b>${at + 1}</b> / ${list.length}</span><i><b style="width:${pct(at + 1, list.length)}%"></b></i></div>` : ''}
     ${similarFrom && byId(similarFrom) ? `<div class="notice">‘${esc(q.topic)}’ 비슷한 문제예요. 이번엔 맞혀 볼까요?</div>` : ''}
-    <div class="qno"><span class="num">${idx}</span><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span><span>${LEVELS[q.level]} · ${q.points}점</span>
+    <div class="qno"><span class="num">${idx}</span><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span><span>${LEVELS[q.level]}(${LV_FOR[q.level]}) · ${q.points}점</span>
       ${prev ? `<span class="last">지난 기록 ${statusMark(q.id)} ${prev.tries || 1}회</span>` : ''}</div>
     <p class="prompt">${esc(q.prompt)}</p>
     ${qBody(q)}
@@ -800,10 +803,11 @@ function fieldResults(q, answers, r) {
   }).join('');
 }
 
-// 고민 한 줄: 같은 문법 항목의 기본·중급·심화 정답률로 학생 말투 한 줄과 다음 연습을 권함
+// 고민 한 줄: 같은 문법 항목을 쉬움(하·중하)·중간(중)·어려움(중상·상) 세 묶음 정답률로 보고 학생 말투 한 줄과 다음 연습을 권함
+const BANDS = { 1: [1, 2], 2: [3], 3: [4, 5] }, BAND_NAME = { 1: '하·중하', 2: '중', 3: '중상·상' };
 function topicLevels(topic) {
-  const lv = { 1: { n: 0, ok: 0 }, 2: { n: 0, ok: 0 }, 3: { n: 0, ok: 0 } };
-  for (const [id, a] of Object.entries(attempts)) { const x = byId(id); if (!x || x.topic !== topic || x.kind === 'reading' || !lv[x.level]) continue; lv[x.level].n++; if (a.status === 'correct') lv[x.level].ok++; }
+  const lv = { 1: { n: 0, ok: 0 }, 2: { n: 0, ok: 0 }, 3: { n: 0, ok: 0 } }, band = l => +Object.keys(BANDS).find(b => BANDS[b].includes(l));
+  for (const [id, a] of Object.entries(attempts)) { const x = byId(id); if (!x || x.topic !== topic || x.kind === 'reading' || !band(x.level)) continue; const s = lv[band(x.level)]; s.n++; if (a.status === 'correct') s.ok++; }
   for (const k in lv) lv[k].acc = lv[k].n ? pct(lv[k].ok, lv[k].n) : null;
   return lv;
 }
@@ -813,12 +817,12 @@ function worryLine(q) {
   let line = '', goal = null;
   if (lv[1].n >= 2 && lv[1].acc >= 70 && lv[2].n >= 2 && lv[2].acc < 50) {
     line = '규칙은 아는데, 문장으로 쓰면 자꾸 틀려요.';
-    const t = ['arrange', 'condition', 'transform'].find(t => all().some(x => open(x) && x.level === 2 && x.type === t));
-    if (t) goal = { level: 2, type: t };
+    const t = ['arrange', 'condition', 'transform'].find(t => all().some(x => open(x) && x.level === 3 && x.type === t));
+    if (t) goal = { level: 3, type: t };
   } else if (lv[1].n >= 2 && lv[1].acc < 50) {
-    line = '이 문법 규칙이 아직 헷갈려요. 기본부터 다시 잡아요.'; goal = { level: 1, type: '' };
+    line = '이 문법 규칙이 아직 헷갈려요. 쉬운 단계부터 다시 잡아요.'; goal = { level: all().some(x => open(x) && x.level === 1) ? 1 : 2, type: '' };
   } else if (lv[2].n >= 3 && lv[2].acc >= 80 && (lv[3].n < 2 || lv[3].acc < 60)) {
-    line = '중급은 이제 탄탄해요. 심화로 한 단계 올려 볼까요?'; goal = { level: 3, type: '' };
+    line = '중간 단계는 이제 탄탄해요. 중상으로 한 단계 올려 볼까요?'; goal = { level: 4, type: '' };
   } else if (q.type === 'error-fix' && lv[1].acc != null && lv[1].acc >= 80 && (lv[2].n + lv[3].n) === 0) {
     line = '틀린 곳은 잘 찾아요. 이제 직접 써 볼 차례예요.'; const t = ['condition', 'arrange'].find(t => all().some(x => open(x) && x.type === t)); if (t) goal = { level: '', type: t };
   }
@@ -826,7 +830,7 @@ function worryLine(q) {
   const n = goal ? all().filter(x => open(x) && (!goal.level || x.level === goal.level) && (!goal.type || x.type === goal.type)).length : 0;
   const what = goal ? `같은 항목 ${goal.type ? TYPES[goal.type] + ' ' : ''}${goal.level ? LEVELS[goal.level] : ''}`.trim() : '';
   return `<div class="worry"><p>“${esc(line)}”</p>${goal && n ? `<button type="button" class="btn line sm" data-goal="${esc(JSON.stringify({ topic: q.topic, ...goal }))}">${esc(what)} ${Math.min(n, 10)}문항 풀기 →</button>` : ''}
-    <small>${[1, 2, 3].filter(l => lv[l].n).map(l => `${LEVELS[l]} ${lv[l].acc}%`).join(' · ')}</small></div>`;
+    <small>${[1, 2, 3].filter(l => lv[l].n).map(l => `${BAND_NAME[l]} ${lv[l].acc}%`).join(' · ')}</small></div>`;
 }
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-goal]'); if (!g) return;
@@ -1221,10 +1225,10 @@ $('#atBuild').addEventListener('click', e => {
     renderAssign();
     if (cls) document.querySelectorAll('#classBoxes input').forEach(x => { x.checked = x.value === cls; });
     $('#atMsg').innerHTML = [
-      `<b>${r.ids.length}문항</b> 뽑았어요 · 기본 ${r.byLevel[1]} · 중급 ${r.byLevel[2]} · 심화 ${r.byLevel[3]}${mix.why ? ` <span>(${esc(mix.why)})</span>` : ''}`,
+      `<b>${r.ids.length}문항</b> 뽑았어요 · ${LV.map(l => `${LEVELS[l]} ${r.byLevel[l]}`).join(' · ')}${mix.why ? ` <span>(${esc(mix.why)})</span>` : ''}`,
       `단원별: ${Object.entries(r.byTopic).map(([t, k]) => `${esc(t)} ${k}`).join(' · ')}`,
       r.short ? `<span class="warn-txt">고른 조건의 문제가 ${r.avail}개뿐이라 ${r.short}문항 모자라요. 단원·유형을 넓히거나 문제를 더 등록해 주세요.</span>` : '',
-      [1, 2, 3].some(l => r.byLevel[l] < r.want[l]) && !r.short ? `<span class="warn-txt">고른 단원에 ${[1, 2, 3].filter(l => r.byLevel[l] < r.want[l]).map(l => LEVELS[l]).join('·')} 문제가 모자라 난이도 비율을 다 맞추지 못했어요 (목표 ${r.want[1]}·${r.want[2]}·${r.want[3]}).</span>` : '',
+      LV.some(l => r.byLevel[l] < r.want[l]) && !r.short ? `<span class="warn-txt">고른 단원에 ${LV.filter(l => r.byLevel[l] < r.want[l]).map(l => LEVELS[l]).join('·')} 문제가 모자라 난이도 비율을 다 맞추지 못했어요 (목표 ${LV.map(l => r.want[l]).join('·')}).</span>` : '',
       r.reused && exclude.length ? `<span class="warn-txt">새 문제가 ${r.fresh}개뿐이라 이 반에 낸 적 있는 문제도 섞었어요.</span>` : '',
       '마음에 안 드는 문항은 시험지에서 <b>바꾸기</b>, 다시 누르면 새로 뽑아요.'].filter(Boolean).join('<br>');
   });

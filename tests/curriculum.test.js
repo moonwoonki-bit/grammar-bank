@@ -16,7 +16,7 @@ test('과제 구성: 회당 25문항, 한 회차 안에 중복 없음, 같은 se
   assert.equal(p.sessions.length, 16);
   assert.equal(p.need, 400);
   p.sessions.forEach(s => { assert.equal(s.q.length, 25); assert.equal(new Set(s.q).size, 25); });
-  assert.equal(p.repeats, 400 - Q.length);
+  assert.equal(p.repeats, Math.max(0, 400 - Q.length));
   assert.deepEqual(C.plan(Q, o, 'c1').sessions, p.sessions);
   // 1회차는 쉬운 문제부터
   const lv = id => Q.find(q => q.id === id).level;

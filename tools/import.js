@@ -22,7 +22,7 @@ const out = items.map((q, i) => {
   const bad = s => errs.push(`${tag}: ${s}`);
   if (!P[q.type]) bad('type 오류 ' + q.type);
   if (!topics.has(q.topic)) bad('분류표에 없는 topic');
-  if (![1, 2, 3].includes(q.level)) bad('level은 1~3');
+  if (![1, 2, 3, 4, 5].includes(q.level)) bad('level은 1~5');
   if (!q.explanation) bad('해설 없음');
   if (!Array.isArray(q.fields) || !q.fields.length) bad('fields 없음');
   const key = (q.sentence || q.korean || '').trim();
@@ -42,7 +42,7 @@ const out = items.map((q, i) => {
     });
   });
   const { id, ...rest } = q;
-  return { id: 'g' + String(++n).padStart(3, '0'), ...rest, points: P[q.type] + (q.level === 3 ? 1 : 0) };
+  return { id: 'g' + String(++n).padStart(3, '0'), ...rest, points: P[q.type] + (q.level >= 4 ? 1 : 0) };
 });
 if (errs.length) { console.log(`문제 ${errs.length}건:\n- ` + errs.join('\n- ')); process.exit(1); }
 console.log(`검사 통과: ${out.length}문항 (${out[0].id}~${out[out.length - 1].id})`);

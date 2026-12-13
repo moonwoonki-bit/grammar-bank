@@ -2,12 +2,16 @@
  * 화면·서버와 무관한 순수 함수라 node --test로 검사합니다.
  *
  *   classStats(attemptsList, byId)  → { n, acc, topics: { 단원: { n, acc } } }   (반 학생들의 풀이 기록 합산)
- *   mixFor(preset, stats)           → { 1: 비율, 2: 비율, 3: 비율 }  (preset 'auto'는 반 정답률로 정함)
+ *   mixFor(preset, stats)           → { 1: 비율, …, 5: 비율 }  (preset 'auto'는 반 정답률로 정함)
  *   build(bank, opts)               → { ids, byTopic, byLevel, mix, short, avail }
  *   swap(bank, ids, id, opts)       → 바꿀 문제 id (같은 단원·난이도 우선) 또는 null
  */
 (function (root) {
-  const PRESETS = { even: { 1: 30, 2: 50, 3: 20 }, easy: { 1: 50, 2: 40, 3: 10 }, hard: { 1: 10, 2: 40, 3: 50 } };
+  // 난이도 5단계 (1 하 ~ 5 상) 비율
+  const LV = [1, 2, 3, 4, 5];
+  const PRESETS = { even: { 1: 20, 2: 20, 3: 30, 4: 20, 5: 10 }, easy: { 1: 30, 2: 30, 3: 20, 4: 10, 5: 10 }, hard: { 1: 10, 2: 10, 3: 20, 4: 30, 5: 30 } };
+  const zero = () => Object.fromEntries(LV.map(l => [l, 0]));
+  const mixW = mix => Object.fromEntries(LV.map(l => [l, mix[l] || 0]));
 
   function rng(seed) {
     let h = 2166136261;
@@ -58,7 +62,7 @@
 
   const fits = (q, o) => q.kind !== 'reading' && (!o.topics?.length || o.topics.includes(q.topic)) && (!o.types?.length || o.types.includes(q.type));
 
-  // opts: { topics, types, count, mix:{1,2,3}, exclude:[id], stats, weak:bool, order:[단원], seed }
+  // opts: { topics, types, count, mix:{1..5}, exclude:[id], stats, weak:bool, order:[단원], seed }
   function build(bank, o) {
     const r = rng(o.seed ?? 1), ex = new Set(o.exclude || []);
     const all = bank.filter(q => fits(q, o));
@@ -68,9 +72,9 @@
       const b = build(bank, { ...o, count: o.count - a.ids.length, exclude: a.ids.concat(pool.map(q => q.id)) });
       const ids = [...a.ids, ...b.ids], qs = ids.map(id => all.find(q => q.id === id)), order = o.order || [];
       qs.sort((x, y) => ((order.indexOf(x.topic) + 1 || 1e4) - (order.indexOf(y.topic) + 1 || 1e4)) || x.topic.localeCompare(y.topic, 'ko') || x.level - y.level);
-      const byLevel = { 1: 0, 2: 0, 3: 0 }, byTopic = {}; qs.forEach(q => { byLevel[q.level]++; byTopic[q.topic] = (byTopic[q.topic] || 0) + 1; });
+      const byLevel = zero(), byTopic = {}; qs.forEach(q => { byLevel[q.level]++; byTopic[q.topic] = (byTopic[q.topic] || 0) + 1; });
       const mix = o.mix || PRESETS.even;
-      return { ids: qs.map(q => q.id), byTopic, byLevel, want: apportion({ 1: mix[1] || 0, 2: mix[2] || 0, 3: mix[3] || 0 }, qs.length), short: Math.max(0, o.count - qs.length), avail: all.length, fresh: pool.length, reused: true };
+      return { ids: qs.map(q => q.id), byTopic, byLevel, want: apportion(mixW(mix), qs.length), short: Math.max(0, o.count - qs.length), avail: all.length, fresh: pool.length, reused: true };
     }
     const reused = false;
     const topics = [...new Set(pool.map(q => q.topic))];
@@ -86,16 +90,16 @@
     });
     const byTopic = apportion(w, count, caps);
     // 난이도 몫: 전체 목표를 단원마다 비슷하게
-    const mix = o.mix || PRESETS.even, want = apportion({ 1: mix[1] || 0, 2: mix[2] || 0, 3: mix[3] || 0 }, count);
-    const used = { 1: 0, 2: 0, 3: 0 }, picked = [];
+    const mix = o.mix || PRESETS.even, want = apportion(mixW(mix), count);
+    const used = zero(), picked = [];
     topics.forEach(t => {
       const qs = pool.filter(q => q.topic === t), need = byTopic[t];
       if (!need) return;
-      const lcap = { 1: 0, 2: 0, 3: 0 }; qs.forEach(q => lcap[q.level]++);
-      const lw = {}; [1, 2, 3].forEach(l => { lw[l] = Math.max(0, want[l] - used[l]) + 0.01 * (mix[l] || 0); });
+      const lcap = zero(); qs.forEach(q => { if (q.level in lcap) lcap[q.level]++; });
+      const lw = {}; LV.forEach(l => { lw[l] = Math.max(0, want[l] - used[l]) + 0.01 * (mix[l] || 0); });
       const per = apportion(lw, need, lcap);
       let got = 0;
-      [1, 2, 3].forEach(l => {
+      LV.forEach(l => {
         // 유형이 몰리지 않게: 유형별로 섞은 뒤 돌아가며
         const byType = new Map();
         shuffle(qs.filter(q => q.level === l), r).forEach(q => { if (!byType.has(q.type)) byType.set(q.type, []); byType.get(q.type).push(q); });
@@ -107,7 +111,7 @@
       if (got < need) { const rest = shuffle(qs.filter(q => !picked.includes(q)), r).slice(0, need - got); picked.push(...rest); rest.forEach(q => used[q.level]++); }
     });
     picked.sort((a, b) => topics.indexOf(a.topic) - topics.indexOf(b.topic) || a.level - b.level);
-    const byLevel = { 1: 0, 2: 0, 3: 0 }; picked.forEach(q => byLevel[q.level]++);
+    const byLevel = zero(); picked.forEach(q => byLevel[q.level]++);
     const realTopic = {}; picked.forEach(q => { realTopic[q.topic] = (realTopic[q.topic] || 0) + 1; });
     return { ids: picked.map(q => q.id), byTopic: realTopic, byLevel, want, short: Math.max(0, o.count - picked.length), avail: all.length, fresh: all.filter(q => !ex.has(q.id)).length, reused };
   }
@@ -121,6 +125,6 @@
       || pick(bank.filter(q => q.kind !== 'reading' && !ids.includes(q.id) && q.id !== id && q.topic === cur.topic));
   }
 
-  const api = { PRESETS, apportion, classStats, mixFor, build, swap };
+  const api = { LV, PRESETS, apportion, classStats, mixFor, build, swap };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Autotest = api;
 })(typeof self !== 'undefined' ? self : this);
