@@ -353,8 +353,7 @@ function renderHero() {
   }
   $('#heroStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   // 시간대 인사 + 지금 할 일 한 줄 + 바로가기
-  const h = new Date().getHours();
-  const greet = h < 5 ? '늦은 시간까지 수고 많아요' : h < 11 ? '좋은 아침이에요' : h < 17 ? '좋은 오후예요' : '좋은 저녁이에요';
+  const greet = greetText().replace(/\.$/, '');
   const cta = [];
   let title, lead;
   if (isTeacher()) {
@@ -369,30 +368,20 @@ function renderHero() {
     const wrong = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
     const done = Object.keys(attempts).filter(byId).length;
     const hwLeft = myCourses().map(c => Curriculum.progress(c, attempts)).flatMap(p => [p.today, ...p.overdue]).filter(s => s && s.done < s.n);
-    if (hwLeft.length) { const left = hwLeft.reduce((a, s) => a + s.n - s.done, 0); title = `오늘 과제<br><b>${left}문항</b> 남았어요`; lead = '과제를 다 풀면 산 그림이 정상에 한 걸음 더 가까워집니다.'; }
-    else if (todo) { title = `배정된 시험이<br><b>${todo}개</b> 기다리고 있어요`; lead = '한 번에 제출하면 바로 채점되고 성적표가 나옵니다.'; }
-    else if (wrong) { title = `오답 <b>${wrong}개</b>,<br>오늘 정복해 볼까요?`; lead = '틀린 문제는 비슷한 문제로 한 번 더 연습하면 오래 갑니다.'; }
-    else if (!done) { title = '첫 문제부터<br><b>바로 채점</b>받아 보세요'; lead = '어법 수정부터 조건 영작까지, 내신 서술형을 유형별로 풉니다.'; }
-    else { title = '오늘도 한 문제씩,<br><b>정상까지</b>'; lead = `지금까지 ${done}문제를 풀었어요. 아래 바로 풀기로 이어 가세요.`; }
+    if (hwLeft.length) { const left = hwLeft.reduce((a, s) => a + s.n - s.done, 0); title = `오늘 과제 <b>${left}문항</b> 남았어요`; }
+    else if (todo) { title = `배정된 시험이 <b>${todo}개</b> 기다리고 있어요`; }
+    else if (wrong) { title = `오답 <b>${wrong}개</b>, 오늘 다시 풀어 볼까요?`; }
+    else if (!done) { title = '첫 문제부터 <b>바로 채점</b>받아 보세요'; }
+    else { title = '오늘도 <b>한 문제씩</b>'; }
+    const right = Object.keys(attempts).filter(id => byId(id) && attempts[id].status === 'correct').length;
+    lead = `내가 푼 문제 ${done} · 정답률 ${done ? pct(right, done) + '%' : '-'} · 오답 ${wrong} · 전체 ${all().length}문항`;
     if (hwLeft.length) { const s0 = hwLeft[0], c0 = myCourses().find(c => c.sessions.some(x => x === s0 || (x.no === s0.no && x.date === s0.date))); if (c0) cta.push([`hw:${c0.id}:${s0.no}`, `${s0.no}회차 과제 풀기 (${s0.done}/${s0.n})`, true]); }
     if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, !hwLeft.length]);
     if (wrong) cta.push(['#notes', `오답 ${wrong}개 다시 풀기`, !todo]);
   }
   $('#heroTitle').innerHTML = title;
   $('#heroLead').textContent = lead;
-  $('#heroDday').innerHTML = $('#dday').innerHTML;
-  // 학생: 등산가가 '푼 문제 / 전체'만큼 오름. 선생님: 정상까지
-  let total = all().length, solved = Object.keys(attempts).filter(byId).length, unit = '정복';
-  if (!isTeacher() && myCourses().length) {   // 강좌가 있으면 산 = 강좌 전체 진도
-    const prs = myCourses().map(c => Curriculum.progress(c, attempts));
-    total = prs.reduce((a, p) => a + p.total, 0); solved = prs.reduce((a, p) => a + p.done, 0); unit = '강좌 진도';
-  }
-  const prog = isTeacher() ? 1 : Math.max(.05, Math.min(1, total ? solved / total : 0));
-  $('#pkMove').setAttribute('keyPoints', `0;0;${prog.toFixed(3)}`);
-  $('#heroChip2').textContent = isTeacher() ? '+3점' : unit === '정복' ? `${solved} / ${total} 정복` : `${unit} ${pct(solved, total)}%`;
-  // 첫 화면에 올 때마다 '정상 오르기' 그림을 처음부터
-  const svg = document.querySelector('.peak');
-  try { svg.setCurrentTime(0); svg.unpauseAnimations(); } catch {}
+  $('#heroStats').hidden = !isTeacher();
   renderBoard();
   if (!isTeacher()) { renderGrowth(); renderToday(); }
   $('#heroCta').innerHTML = cta.map(([href, label, main]) => href.startsWith('hw:')
@@ -400,10 +389,40 @@ function renderHero() {
     : `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
 }
 
+// 시간대 인사 (로그인 화면·첫 화면 공통)
+function greetText(h = new Date().getHours()) {
+  return h >= 5 && h < 11 ? '좋은 아침이에요.' : h >= 11 && h < 18 ? '오늘도 반가워요.' : h >= 18 && h < 22 ? '좋은 저녁이에요.' : '늦은 시간까지 수고 많아요.';
+}
+// 로그인 화면 왼쪽: 인사는 접속 시각, 응원 한 줄은 날짜마다 돌아감
+const CHEERS = ['오늘 다섯 문항이면 충분해요.', '한 번 틀린 문장은 다음에 맞히면 돼요.', '시험장에서 손이 먼저 기억하도록.', '쓰는 만큼 문장이 늘어요.', '어제보다 한 문장 더.'];
+function renderLoginBrand() {
+  const d = new Date(), day = Math.floor((d - d.getTimezoneOffset() * 60000) / 864e5);
+  $('#loginHello').textContent = greetText(d.getHours());
+  $('#loginCheer').textContent = CHEERS[day % CHEERS.length];
+}
+renderLoginBrand();
+// 이어서 풀기: 마지막으로 푼 문제와 같은 문법 항목에서 아직 안 푼(또는 틀린) 다음 문제, 없으면 은행 순서대로
+function continueId() {
+  const qs = all(), last = Object.entries(attempts).filter(([id]) => byId(id)).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0];
+  const open = q => !attempts[q.id] || attempts[q.id].status !== 'correct';
+  if (last) {
+    const lq = byId(last[0]), i = qs.findIndex(q => q.id === lq.id);
+    const same = [...qs.slice(i + 1), ...qs.slice(0, i)].find(q => q.topic === lq.topic && open(q) && !attempts[q.id]);
+    if (same) return same.id;
+  }
+  return (qs.find(q => !attempts[q.id]) || qs.find(open))?.id || null;
+}
+document.addEventListener('click', e => { if (e.target.closest('#continueBtn')) { const id = continueId(); if (id) goSolve(id); } });
+
 /* ===== 강좌 과제 (학생) ===== */
 const md = d => { const x = Curriculum.parse(d); return `${x.getMonth() + 1}/${x.getDate()}(${'일월화수목금토'[x.getDay()]})`; };
 function renderToday() {
   const box = $('#hwToday'), cs = myCourses();
+  const todo = myTests().filter(t => !results[t.id] && testQs(t).length);
+  $('#todayCard').hidden = false;
+  $('#todayAct').innerHTML = `${todo.length ? `<a class="btn line sm" href="#exam">시험 ${todo.length}개 응시</a>` : ''}${continueId() ? '<button type="button" class="btn sm" id="continueBtn">이어서 풀기 →</button>' : ''}`;
+  $('#todayNone').hidden = !!cs.length;
+  $('#todayNone').textContent = todo.length ? `강좌 과제는 없고, 배정된 시험이 ${todo.length}개 있어요.` : '오늘 정해진 과제는 없어요. 이어서 풀기로 한 문제씩 쌓아 보세요.';
   box.hidden = !cs.length;
   if (!cs.length) { box.innerHTML = ''; return; }
   box.innerHTML = cs.map(c => {

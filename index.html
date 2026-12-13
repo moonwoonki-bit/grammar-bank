@@ -46,16 +46,16 @@
   <div class="login-in">
   <div class="login-brand">
     <img class="login-logo" src="img/logo-white.png" alt="엔픽영어" width="220" height="48">
-    <h2>내신 서술형, <br>쓰고 바로 채점</h2>
-    <div class="demo" aria-hidden="true">
-      <div class="demo-head"><span class="tag t">어법 수정</span><span class="tag">수일치</span><span class="demo-score">2 / 2점</span></div>
-      <p class="demo-q">The number of students who want to join the club <s>are</s> <b>is</b> increasing.</p>
-      <div class="demo-ok"><span>✓</span> 정답입니다</div>
-      <p class="demo-expl"><b>해설</b> 주어가 the number(단수)이므로 동사는 is</p>
-    </div>
-    <ul class="login-points">
-      <li>5가지 서술형 유형</li><li>틀리면 해설과 비슷한 문제</li><li>반별 시험과 성적표</li>
-    </ul>
+    <p class="login-hello" id="loginHello">오늘도 반가워요.</p>
+    <h2>내신 서술형, <br><b>쓰고 바로 채점</b></h2>
+    <p class="login-lead">엔픽영어 학생 전용 문제은행이에요. 선생님이 낸 과제와 시험을 여기서 풀어요.</p>
+    <ol class="login-steps">
+      <li><span>1</span><p><b>풀기</b> 서술형을 직접 쓰면 바로 채점돼요.</p></li>
+      <li><span>2</span><p><b>고치기</b> 틀리면 해설을 보고 비슷한 문제로 다시 연습해요.</p></li>
+      <li><span>3</span><p><b>쌓기</b> 틀린 문제는 오답노트에 모여, 시험 전에 다시 풀 수 있어요.</p></li>
+    </ol>
+    <p class="login-cheer" id="loginCheer">어제보다 한 문장 더.</p>
+    <p class="login-foot">아이디·비밀번호를 잊었다면 담당 선생님께 말해 주세요.<br><span>Make Your English Peak!</span></p>
   </div>
   <form id="loginForm" class="card login-card" autocomplete="on">
     <h1>로그인</h1>
@@ -77,34 +77,11 @@
 <section id="hero" class="hero no-print">
   <div class="wrap hero-in">
     <div class="hero-main">
-      <p class="hello"><span class="wave" aria-hidden="true">👋</span> <span id="heroHello"></span></p>
+      <p class="hello"><span id="heroHello"></span></p>
       <h1 id="heroTitle">문법 서술형, <br>쓰고 바로 채점받으세요</h1>
       <p class="lead" id="heroLead">어법 수정부터 조건 영작까지 내신 서술형 유형별로 풀고, 틀린 문제는 오답노트에서 다시 풉니다.</p>
       <div class="hero-cta" id="heroCta"></div>
       <dl class="hero-stats" id="heroStats"></dl>
-    </div>
-    <div class="hero-art" aria-hidden="true">
-      <svg class="peak" viewBox="0 0 360 260" focusable="false">
-        <defs>
-          <linearGradient id="pkSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe07a"/><stop offset="1" stop-color="#f5b400"/></linearGradient>
-          <linearGradient id="pkBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9d8cff"/><stop offset="1" stop-color="#4a3fb8" stop-opacity=".2"/></linearGradient>
-          <linearGradient id="pkFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d2ff" stop-opacity=".55"/></linearGradient>
-          <mask id="pkTrailMask"><path class="pk-trail-draw" d="M38 246 C 80 232, 76 204, 108 186 S 128 136, 150 78" fill="none" stroke="#fff" stroke-width="8"/></mask>
-        </defs>
-        <circle class="pk-glow" cx="262" cy="86" r="60" fill="#ffd24d" opacity=".18"/>
-        <circle class="pk-sun" cx="262" cy="86" r="32" fill="url(#pkSun)"/>
-        <path class="pk-back" d="M10 250 L110 130 L160 172 L236 96 L352 250 Z" fill="url(#pkBack)"/>
-        <path class="pk-front" d="M0 260 L150 74 L204 136 L236 108 L360 260 Z" fill="url(#pkFront)"/>
-        <path class="pk-snow" d="M150 74 L127 102 L141 98 L151 110 L162 96 L176 104 Z" fill="#fff"/>
-        <path d="M38 246 C 80 232, 76 204, 108 186 S 128 136, 150 78" fill="none" stroke="#f5b400" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 9" mask="url(#pkTrailMask)"/>
-        <circle class="pk-climber" r="6" fill="#f5b400" stroke="#fff" stroke-width="2.5">
-          <animateMotion id="pkMove" dur="2.8s" begin="0s" fill="freeze" calcMode="spline" keyTimes="0;0.21;1" keyPoints="0;0;1" keySplines="0 0 1 1;.45 0 .25 1" path="M38 246 C 80 232, 76 204, 108 186 S 128 136, 150 78"/>
-        </circle>
-        <g class="pk-flag"><line x1="150" y1="76" x2="150" y2="30" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path class="pk-cloth" d="M151 31 L188 40 L151 50 Z" fill="#ffd24d"/></g>
-      </svg>
-      <span class="pk-chip c1"><b>✓</b> 정답</span>
-      <span class="pk-chip c2" id="heroChip2">+3점</span>
-      <span class="pk-chip c3" id="heroDday"></span>
     </div>
   </div>
 </section>
@@ -113,6 +90,11 @@
 
   <!-- 문제 풀기 -->
   <section id="view-bank" class="view">
+    <section class="today-card card" id="todayCard" data-for="student" aria-label="오늘 과제" hidden>
+      <div class="today-head"><h2>오늘 <b>과제</b></h2><div class="today-act" id="todayAct"></div></div>
+      <div id="hwToday" class="hw-today" hidden></div>
+      <p class="today-none muted" id="todayNone" hidden></p>
+    </section>
     <div class="home-row">
     <section class="board card" aria-label="공지와 시험 일정">
       <div class="board-tabs">
@@ -125,7 +107,6 @@
       <ul class="board-list" id="boardList"></ul>
     </section>
     <section class="growth card" data-for="student" aria-label="내 학습 기록">
-      <div id="hwToday" class="hw-today" hidden></div>
       <div class="g-head"><h2>내 학습 기록</h2><span class="g-streak" id="gStreak"></span></div>
       <div class="g-nums"><div><b id="gTotal">0</b><span>누적 풀이</span></div><div><b id="gWeek">0</b><span>최근 7일</span></div><div><b id="gBest">0</b><span>최고 하루</span></div></div>
       <div class="g-chart" id="gChart" aria-hidden="true"></div>
