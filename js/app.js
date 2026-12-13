@@ -244,21 +244,26 @@ function filtered() {
     (!q || [x.topic, x.prompt, plain(x.sentence), x.korean, TYPES[x.type]].join(' ').toLowerCase().includes(q)));
 }
 
-// 목록은 PAGE개씩 그림 (문항이 수백 개라 한 번에 그리면 폰에서 느려짐)
-const PAGE = 60;
-let listLimit = PAGE, listKey = '';
+// 목록은 한 페이지에 PAGE개씩 (문항이 수백 개라 한 번에 그리면 느리고 찾기 어려움)
+const PAGE = 20;
+let listPage = 0, listKey = '';
 function renderList() {
   const list = filtered();
   $('#resultCount').textContent = `${list.length}문항`;
   $('#listHint').textContent = isTeacher() ? '담기를 눌러 시험지를 만드세요' : '담은 문제로 시험을 볼 수 있어요';
   const key = `${list.length}:${list[0]?.id}:${list[list.length - 1]?.id}`;
-  if (key !== listKey) { listKey = key; listLimit = PAGE; }
-  const ci = list.findIndex(q => q.id === currentId);
-  if (ci >= listLimit) listLimit = Math.ceil((ci + 1) / PAGE) * PAGE;
-  const rest = list.length - listLimit;
-  $('#list').innerHTML = list.length
-    ? list.slice(0, listLimit).map(q => itemHTML(q)).join('') + (rest > 0 ? `<li class="more"><button type="button" class="btn line sm" id="listMore">더 보기 · ${rest}문항 남음</button></li>` : '')
-    : '<li class="empty">조건에 맞는 문제가 없습니다.</li>';
+  if (key !== listKey) { listKey = key; listPage = 0; }
+  const pages = Math.max(1, Math.ceil(list.length / PAGE));
+  listPage = Math.min(Math.max(0, listPage), pages - 1);
+  const from = listPage * PAGE;
+  $('#list').innerHTML = list.length ? list.slice(from, from + PAGE).map(q => itemHTML(q)).join('') : '<li class="empty">조건에 맞는 문제가 없습니다.</li>';
+  $('#list').start = from + 1;
+  // 페이지 번호: 처음·끝과 현재 주변만, 나머지는 …
+  const nums = [...new Set([0, pages - 1, listPage - 2, listPage - 1, listPage, listPage + 1, listPage + 2])].filter(n => n >= 0 && n < pages).sort((x, y) => x - y);
+  let html = `<button type="button" data-page="${listPage - 1}" ${listPage ? '' : 'disabled'} aria-label="이전 페이지">‹</button>`, prev = -1;
+  for (const n of nums) { if (n - prev > 1) html += '<span class="gap">…</span>'; html += `<button type="button" data-page="${n}" ${n === listPage ? 'aria-current="page" class="on"' : ''}>${n + 1}</button>`; prev = n; }
+  html += `<button type="button" data-page="${listPage + 1}" ${listPage < pages - 1 ? '' : 'disabled'} aria-label="다음 페이지">›</button>`;
+  $('#pager').innerHTML = pages > 1 ? html : '';
   renderHwBar();
   if (!currentId || !byId(currentId)) select(list[0]?.id, false);
 }
@@ -571,7 +576,10 @@ loadNotices();
 
 function select(id, scroll = true, fromSimilar = null) {
   currentId = id ?? null; built = []; similarFrom = fromSimilar;
-  if (currentId && !document.querySelector(`#list .item[data-id="${CSS.escape(currentId)}"]`) && filtered().some(q => q.id === currentId)) renderList();   // 아직 안 그린 쪽 문제면 목록을 늘림
+  if (currentId && !document.querySelector(`#list .item[data-id="${CSS.escape(currentId)}"]`)) {   // 다른 페이지의 문제면 그 페이지로
+    const ci = filtered().findIndex(q => q.id === currentId);
+    if (ci >= 0) { listPage = Math.floor(ci / PAGE); renderList(); }
+  }
   document.querySelectorAll('#list .item').forEach(li => li.classList.toggle('on', li.dataset.id === currentId));
   renderSolver();
   if (scroll) {
@@ -1211,8 +1219,12 @@ $('#typeTabs').addEventListener('click', e => {
   renderList();
 });
 
+$('#pager').addEventListener('click', e => {
+  const b = e.target.closest('[data-page]'); if (!b || b.disabled) return;
+  listPage = +b.dataset.page; renderList();
+  $('#list').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
 $('#list').addEventListener('click', e => {
-  if (e.target.closest('#listMore')) { listLimit += PAGE; renderList(); return; }
   const c = e.target.closest('.cart'); if (c) { toggleCart(c.dataset.id); return; }
   const li = e.target.closest('.item[data-id]'); if (li) select(li.dataset.id);
 });

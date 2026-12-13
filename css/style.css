@@ -657,3 +657,11 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
 .tabbar>a,.tabbar>button{color:#5f6678}
 .foot small{color:#a3acc9}
 .tab small{opacity:1}
+/* 문제 목록 페이지 번호 */
+.pager{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:14px 0 4px}
+.pager:empty{display:none}
+.pager button{min-width:38px;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:inherit;font-weight:700;color:var(--ink);cursor:pointer}
+.pager button:hover:not(:disabled){border-color:var(--violet)}
+.pager button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.pager button:disabled{opacity:.35;cursor:default}
+.pager .gap{color:var(--mut);padding:0 2px}
