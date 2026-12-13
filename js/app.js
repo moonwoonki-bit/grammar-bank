@@ -222,6 +222,20 @@ function renderHero() {
     stats = [['전체 문항', all().length], ['문법 항목', new Set(all().map(q => q.topic)).size], ['내가 푼 문제', done.length], ['내 정답률', done.length ? pct(right, done.length) + '%' : '-']];
   }
   $('#heroStats').innerHTML = stats.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  // 인사와 지금 할 일 바로가기
+  const cta = [];
+  if (isTeacher()) {
+    $('#heroHello').textContent = `${user.name} 선생님, 안녕하세요`;
+    const n = cart.filter(byId).length;
+    cta.push(['#assign', n ? `담은 ${n}문항으로 시험 출제` : '시험 출제하기', true], ['#results', '성적 보기'], ['#students', '학생 관리']);
+  } else {
+    $('#heroHello').textContent = `${user.class ? `${user.class} ` : ''}${user.name}님, 안녕하세요`;
+    const todo = myTests().filter(t => !results[t.id] && testQs(t).length).length;
+    const wrong = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
+    if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, true]);
+    if (wrong) cta.push(['#notes', `오답 ${wrong}개 다시 풀기`, !todo]);
+  }
+  $('#heroCta').innerHTML = cta.map(([href, label, main]) => `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
 }
 
 function select(id, scroll = true, fromSimilar = null) {
