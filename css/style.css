@@ -639,3 +639,21 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
 .rules-banner p{margin:0}
 .rules-banner ol{list-style:none;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:0;margin:10px 0 4px}
 @media print{#view-assign .sheet-list .conds{background:none;border:.6pt dashed #555;border-radius:0;-webkit-print-color-adjust:economy;print-color-adjust:economy}}
+
+/* 학생 관리: 비밀번호 분실 안내 */
+.help-pw{margin-top:16px}
+.help-pw summary{cursor:pointer;font-weight:700}
+.help-pw ol{margin:12px 0 8px;padding-left:20px;line-height:1.8}
+@media print{.help-pw{display:none}}
+
+/* 게시판 탭 묶음 + 태그 글자 대비(접근성 기준 4.5:1) */
+.b-tablist{display:flex;gap:4px}
+.b-tag{color:#4a3fc4}.b-tag.hot{color:#b4232f}.b-tag.ok{color:#0b6e66}
+/* 문제 목록 더 보기 */
+#list .more{list-style:none;text-align:center;padding:12px 0}
+#list .more .btn{width:100%}
+/* 작은 글자 대비 보강 (Lighthouse 접근성) */
+.tab-txt small{color:#6b7080}
+.tabbar>a,.tabbar>button{color:#5f6678}
+.foot small{color:#a3acc9}
+.tab small{opacity:1}

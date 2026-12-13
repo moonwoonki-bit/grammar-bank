@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="description" content="엔픽영어(EN·PEAK) 고등 영어 문법 서술형 문제은행 — 자동 채점, 오답노트, 반별 시험과 강좌 과제.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#1c1e52">
@@ -24,7 +25,7 @@
 </div>
 <header class="top no-print">
   <div class="wrap top-in">
-    <a class="logo" href="#bank" aria-label="처음으로">
+    <a class="logo" href="#bank" title="처음으로">
       <img class="logo-img" src="img/logo.png" alt="엔픽영어" width="183" height="40">
       <span class="logo-sub">문법 서술형<br>문제은행</span>
     </a>
@@ -114,9 +115,11 @@
   <section id="view-bank" class="view">
     <div class="home-row">
     <section class="board card" aria-label="공지와 시험 일정">
-      <div class="board-tabs" role="tablist">
+      <div class="board-tabs">
+        <div role="tablist" class="b-tablist">
         <button type="button" role="tab" data-board="notice" aria-selected="true">공지</button>
         <button type="button" role="tab" data-board="sched" aria-selected="false">시험 일정</button>
+        </div>
         <button type="button" class="b-write" id="noticeNew" data-for="teacher">+ 공지 쓰기</button>
       </div>
       <ul class="board-list" id="boardList"></ul>
@@ -263,7 +266,7 @@
   <section id="view-students" class="view" hidden>
     <div class="page-head"><div><h1>학생 관리</h1>
       <p class="muted" id="stuNote">아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다.</p></div>
-      <div class="actions"><select id="stuClass" aria-label="분반"></select></div></div>
+      <div class="actions"><select id="stuClass" aria-label="분반"></select><button type="button" class="btn line sm" id="dlGrades">성적 엑셀로 내려받기</button></div></div>
     <div class="assign">
       <div class="card"><h2>학생 목록 <span class="muted" id="stuCount"></span></h2>
         <div class="scroll"><table id="stuTable" class="tbl stack"></table></div></div>
@@ -282,6 +285,15 @@
         </div>
       </aside>
     </div>
+    <details class="card help-pw">
+      <summary>학생이 비밀번호를 잊었을 때</summary>
+      <ol>
+        <li>먼저 위의 <b>성적 엑셀로 내려받기</b>로 기록을 보관합니다. (계정을 다시 만들면 이전 풀이 기록은 새 계정으로 옮겨지지 않습니다)</li>
+        <li><a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase 콘솔</a> → 프로젝트 → <b>Authentication</b> → 사용자 목록에서 <code>아이디@enpeak.example.com</code>을 찾아 오른쪽 ⋮ → <b>계정 삭제</b>.</li>
+        <li>이 화면의 <b>학생 추가</b>에 같은 분반·이름을 넣어 새 계정(처음 비밀번호 1111)을 만들어 줍니다.</li>
+      </ol>
+      <p class="muted">무료 서버에서는 선생님 화면에서 비밀번호를 직접 바꾸는 기능을 쓸 수 없어 이 방법을 씁니다. 학생에게 쉬운 비밀번호로 바꾸고 기억하게 안내해 주세요.</p>
+    </details>
     <div id="accountSheet" class="account-sheet"></div>
   </section>
 

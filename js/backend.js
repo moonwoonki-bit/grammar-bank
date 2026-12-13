@@ -80,6 +80,27 @@
     };
   }
 
+  // 문제별로 더 최근(at) 기록을, 날짜별 학습량(_log)은 큰 값을 남김
+  // 같은 계정 두 기기 기록 합치기: 문제별로 더 최근(at) 기록, 날짜별 학습량(_log)은 큰 값.
+  // '기록 지우기'(_reset 시각) 이전 기록은 버림
+  function mergeAttempts(server, local) {
+    server = isObj(server) ? server : {}; local = isObj(local) ? local : {};
+    const R = Math.max(Number(server._reset) || 0, Number(local._reset) || 0);
+    const out = {};
+    for (const src of [server, local]) for (const [k, v] of Object.entries(src)) {
+      if (k[0] === '_' || !isObj(v) || !(Number(v.at) >= R)) continue;
+      const o = out[k];
+      out[k] = !o || Number(v.at) >= Number(o.at) ? { ...v, tries: Math.max(v.tries || 0, o?.tries || 0) } : { ...o, tries: Math.max(o.tries || 0, v.tries || 0) };
+    }
+    const sR = Number(server._reset) || 0, lR = Number(local._reset) || 0;
+    const logs = [lR >= sR ? local._log : null, sR >= lR ? server._log : null].filter(isObj);
+    const log = {};
+    for (const l of logs) for (const [d, n] of Object.entries(l)) log[d] = Math.max(Number(log[d]) || 0, Number(n) || 0);
+    if (Object.keys(log).length) out._log = log;
+    if (R) out._reset = R;
+    return out;
+  }
+
   /* ======================= Firebase (REST) ======================= */
   // Firestore 값 변환
   const enc = v => {
@@ -161,8 +182,11 @@
       saveSession();
     }
 
+    // 없는 문서도 404(콘솔 오류) 없이 null로 받도록 batchGet 사용
     async function getDoc(path) {
-      try { return await call(`${DB}/${path}`); } catch (e) { if (e.code === 'notfound') return null; throw e; }
+      const name = `projects/${fb.projectId}/databases/(default)/documents/${path}`;
+      const r = await call(`${DB}:batchGet`, { method: 'POST', body: JSON.stringify({ documents: [name] }) });
+      return (Array.isArray(r) ? r : []).find(x => x.found)?.found || null;
     }
     const setDoc = (path, data, mustCreate = false) =>
       call(`${DB}/${path}${mustCreate ? '?currentDocument.exists=false' : ''}`, { method: 'PATCH', body: JSON.stringify({ fields: enc(data).mapValue.fields }) });
@@ -193,6 +217,11 @@
       clearTimeout(timer); timer = null;
       if (!tok || !Object.keys(pending).length) return flushing;
       const batch = pending; pending = {};
+      // 같은 계정을 두 기기에서 동시에 쓰면 서로 덮어쓰지 않도록, 저장 직전 서버 기록과 합침
+      if (batch.attempts) {
+        try { const d = await getDoc(`userdata/${tok.uid}`); if (d) batch.attempts = mergeAttempts(json(docData(d).attempts, {}), batch.attempts); }
+        catch (e) { pending = { ...batch, ...pending }; throw e; }
+      }
       const fields = Object.fromEntries(Object.entries(batch).map(([k, v]) => [k, JSON.stringify(v)]));
       const mask = Object.keys(fields).map(k => `updateMask.fieldPaths=${k}`).join('&');
       flushing = call(`${DB}/userdata/${tok.uid}?${mask}`, { method: 'PATCH', body: JSON.stringify({ fields: enc(fields).mapValue.fields }) })
@@ -318,7 +347,7 @@
     };
   }
 
-  if (typeof window === 'undefined') { module.exports = { enc, dec, pwOf }; return; }   // Node(tools/)에서는 값 변환기만 씀
+  if (typeof window === 'undefined') { module.exports = { enc, dec, pwOf, mergeAttempts }; return; }   // Node(tools/)에서는 값 변환기만 씀
   let impl;
   try { impl = CFG.backend === 'firebase' ? Firebase() : Local(); }
   catch (e) { console.error(e); impl = Local(); impl.configError = e.message; }

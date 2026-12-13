@@ -116,6 +116,7 @@ let base = [], tests = [], people = [];   // people: 선생님이 보는 계정 
 let user = null;
 let courses = [], courseErr = '', hw = null, dbNotices = [], rulesOld = false;   // 강좌 커리큘럼, 지금 푸는 과제 회차
 let studyLog = {};   // 날짜별 푼 문제 수 { 'YYYY-MM-DD': n } — attempts._log로 함께 저장
+let resetAt = 0;
 let custom = [], attempts = {}, cart = [], results = {}, drafts = {}, selfTest = null;
 let typeFilter = '', loadError = false;
 let currentId = null, built = [], similarFrom = null;
@@ -136,6 +137,7 @@ async function loadUserData() {
   const d = await Backend.loadMine();
   attempts = obj(d.attempts);
   studyLog = obj(attempts._log); delete attempts._log;
+  resetAt = Number(attempts._reset) || 0; delete attempts._reset;
   if (!Object.keys(studyLog).length) Object.values(attempts).forEach(a => { if (a && a.at) { const k = dayKey(a.at); studyLog[k] = (studyLog[k] || 0) + 1; } });
   custom = sanitize(d.custom, '내 문제').map(q => ({ ...q, custom: true }));
   cart = arr(d.cart).map(String);
@@ -150,7 +152,7 @@ async function loadUserData() {
   try { dbNotices = await Backend.listNotices(); } catch (e) { dbNotices = []; if (e.code === 'denied') rulesOld = true; }
 }
 const myCourses = () => courses.filter(c => c.classes.includes(user.class) || c.classes.includes('전체'));
-const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog });
+const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog, ...(resetAt ? { _reset: resetAt } : {}) });
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const saveCart = () => Backend.saveMine('cart', cart);
 const saveCustom = () => Backend.saveMine('custom', custom);
@@ -242,11 +244,21 @@ function filtered() {
     (!q || [x.topic, x.prompt, plain(x.sentence), x.korean, TYPES[x.type]].join(' ').toLowerCase().includes(q)));
 }
 
+// 목록은 PAGE개씩 그림 (문항이 수백 개라 한 번에 그리면 폰에서 느려짐)
+const PAGE = 60;
+let listLimit = PAGE, listKey = '';
 function renderList() {
   const list = filtered();
   $('#resultCount').textContent = `${list.length}문항`;
   $('#listHint').textContent = isTeacher() ? '담기를 눌러 시험지를 만드세요' : '담은 문제로 시험을 볼 수 있어요';
-  $('#list').innerHTML = list.length ? list.map(q => itemHTML(q)).join('') : '<li class="empty">조건에 맞는 문제가 없습니다.</li>';
+  const key = `${list.length}:${list[0]?.id}:${list[list.length - 1]?.id}`;
+  if (key !== listKey) { listKey = key; listLimit = PAGE; }
+  const ci = list.findIndex(q => q.id === currentId);
+  if (ci >= listLimit) listLimit = Math.ceil((ci + 1) / PAGE) * PAGE;
+  const rest = list.length - listLimit;
+  $('#list').innerHTML = list.length
+    ? list.slice(0, listLimit).map(q => itemHTML(q)).join('') + (rest > 0 ? `<li class="more"><button type="button" class="btn line sm" id="listMore">더 보기 · ${rest}문항 남음</button></li>` : '')
+    : '<li class="empty">조건에 맞는 문제가 없습니다.</li>';
   renderHwBar();
   if (!currentId || !byId(currentId)) select(list[0]?.id, false);
 }
@@ -559,6 +571,7 @@ loadNotices();
 
 function select(id, scroll = true, fromSimilar = null) {
   currentId = id ?? null; built = []; similarFrom = fromSimilar;
+  if (currentId && !document.querySelector(`#list .item[data-id="${CSS.escape(currentId)}"]`) && filtered().some(q => q.id === currentId)) renderList();   // 아직 안 그린 쪽 문제면 목록을 늘림
   document.querySelectorAll('#list .item').forEach(li => li.classList.toggle('on', li.dataset.id === currentId));
   renderSolver();
   if (scroll) {
@@ -1044,9 +1057,9 @@ async function copyText(text, msgEl, okMsg) {
   try { await navigator.clipboard.writeText(text); msgEl.textContent = okMsg; }
   catch { msgEl.textContent = '복사가 막혀 있습니다. 내려받기를 쓰세요.'; }
 }
-function download(text, name) {
+function download(text, name, type = 'application/json') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -1110,7 +1123,7 @@ async function enter(profile) {
 }
 
 function showLogin(msg = '') {
-  user = null; attempts = {}; studyLog = {}; courses = []; hw = null; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
+  user = null; attempts = {}; studyLog = {}; resetAt = 0; courses = []; hw = null; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
   $('#loginForm').reset();
   $('#loginMsg').textContent = msg;
@@ -1199,6 +1212,7 @@ $('#typeTabs').addEventListener('click', e => {
 });
 
 $('#list').addEventListener('click', e => {
+  if (e.target.closest('#listMore')) { listLimit += PAGE; renderList(); return; }
   const c = e.target.closest('.cart'); if (c) { toggleCart(c.dataset.id); return; }
   const li = e.target.closest('.item[data-id]'); if (li) select(li.dataset.id);
 });
@@ -1236,7 +1250,7 @@ $('#notesList').addEventListener('click', e => {
 });
 $('#clearRecords').addEventListener('click', async () => {
   if (!(await ask('풀이 기록과 오답노트를 모두 지울까요? 시험 성적표는 지워지지 않습니다.', '지우기'))) return;
-  attempts = {}; studyLog = {}; saveAttempts(); renderNotes(); refreshBadges();
+  attempts = {}; studyLog = {}; resetAt = Date.now(); saveAttempts(); renderNotes(); refreshBadges();
 });
 
 /* 시험 (학생) */
@@ -1392,4 +1406,25 @@ renderDday();
   try { s = await Backend.restore(); } catch (e) { showLogin(e.message); return; }
   if (s) await enter(s); else showLogin();
 })();
+
+/* 성적 백업: 학생별 풀이 현황 + 시험 점수를 엑셀에서 열리는 CSV로 (무료 서버는 자동 백업이 없음) */
+async function exportGrades() {
+  const list = students().filter(u => !$('#stuClass').value || u.class === $('#stuClass').value);
+  const ts = tests.filter(t => !t.self);
+  const byTest = await Promise.all(ts.map(t => Backend.listResults(t.id).catch(() => [])));
+  const rows = await Promise.all(list.map(async u => {
+    const a = await Backend.attemptsOf(uidOf(u)).catch(() => ({}));
+    const v = Object.entries(a).filter(([k, x]) => k[0] !== '_' && x && typeof x === 'object');
+    const n = s => v.filter(([, x]) => x.status === s).length;
+    const last = v.reduce((m, [, x]) => Math.max(m, Number(x.at) || 0), 0);
+    const tests = byTest.map(rs => { const r = rs.find(r => uidOf(r.user) === uidOf(u)); return r ? `${r.result.score}/${r.result.max}` : ''; });
+    return [u.id, u.name, u.class, v.length, n('correct'), n('review'), n('wrong'), v.length ? Math.round(n('correct') / v.length * 100) + '%' : '', last ? dayKey(last) : '', ...tests];
+  }));
+  const head = ['아이디', '이름', '분반', '푼 문제', '정답', '검토', '오답', '정답률', '최근 학습일', ...ts.map(t => t.title)];
+  const cell = x => { const s = String(x ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? `"${s.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : s; };
+  const csv = '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
+  download(csv, `enpeak-grades-${dayKey(Date.now())}.csv`, 'text/csv;charset=utf-8');   // 한글 파일명은 일부 브라우저가 무시
+  toast(`${rows.length}명 성적을 내려받았습니다.`);
+}
+$('#dlGrades').addEventListener('click', e => busy(e.currentTarget, exportGrades));
 }
