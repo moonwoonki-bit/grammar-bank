@@ -23,5 +23,14 @@ test('분석표: 항목별 정답률·반 평균·우수/보완 표시, 분류�
   const d = A.build({ attempts, classAttempts: [attempts, mate], qById, order: ['관계대명사', '수동태'], from: 500, to: 5000 });
   assert.deepEqual(d.topics.map(t => [t.topic, t.n, t.p, t.mark, t.cls]), [['관계대명사', 2, 0, 'weak', 50], ['수동태', 3, 100, 'strong', 100]]);
   assert.equal(d.kpi.solved, 5);
-  assert.match(A.comment(d, '김엔픽'), /수동태 항목은 안정적.*관계대명사 항목은 정답률이 낮아/);
+});
+
+test('분석표: 대단원으로 묶고 단원 안의 약한 항목 이름을 붙임', () => {
+  const Q2 = { ...Q, g: { topic: '관계부사', level: 2 }, h: { topic: '관계부사', level: 2 }, i: { topic: '관계부사', level: 3 }, j: { topic: '4·5형식 수동태', level: 3 }, k: { topic: '4·5형식 수동태', level: 3 } };
+  const ok = id => ({ status: 'correct', at }), no = id => ({ status: 'wrong', at });
+  const attempts = { a: ok(), b: ok(), f: ok(), j: ok(), k: ok(), c: no(), d: no(), g: ok(), h: no(), i: no() };
+  const units = [{ name: '수동태', topics: ['수동태', '4·5형식 수동태'] }, { name: '관계사', topics: ['관계대명사', '관계부사'] }];
+  const d = A.build({ attempts, qById: id => Q2[id], units, from: 500, to: 5000 });
+  assert.deepEqual(d.units.map(u => [u.unit, u.n, u.p, u.mark, u.weakTopics]), [['수동태', 5, 100, 'strong', []], ['관계사', 5, 20, 'weak', ['관계대명사', '관계부사']]]);
+  assert.match(A.comment(d, '김엔픽'), /수동태 단원은 안정적.*관계사\(관계대명사, 관계부사\) 단원은 정답률이 낮아/);
 });

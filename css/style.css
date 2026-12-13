@@ -1042,7 +1042,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-tbl td.t{overflow:hidden;text-overflow:ellipsis}
 .ana-cols section:first-child th:nth-child(1){width:auto}.ana-cols section:first-child th:nth-child(2){width:46px}.ana-cols section:first-child th:nth-child(3){width:92px}.ana-cols section:first-child th:nth-child(4){width:76px}.ana-cols section:first-child th:nth-child(5){width:38px}
 .ana-cols section:last-child th:nth-child(1){width:auto}.ana-cols section:last-child th:nth-child(2){width:32px}.ana-cols section:last-child th:nth-child(3){width:128px}
-.ana-tbl td.w{display:flex;align-items:center;gap:5px}
+.ana-tbl td.w .wb{display:flex;align-items:center;gap:5px}
 .ana-tbl td.w em{font-style:normal;font-weight:700;width:22px;text-align:right;font-size:11.5px}
 .ana-tbl td.lv3{font-size:10.5px;color:#646b7a}
 .ana-tbl tr.rt td{color:#7a8090}
@@ -1050,12 +1050,17 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-tbl b.st,.ana-tbl b.wk{font-size:9.5px;padding:0 4px;border-radius:3px;color:#fff;margin-right:4px}
 .ana-tbl b.st{background:var(--a-st)}.ana-tbl b.wk{background:var(--a-wk)}
 .ana-tbl i.lg{font-style:normal;font-weight:400}
+.ana-units td{height:auto;padding-top:5px;padding-bottom:5px;vertical-align:middle}
+.ana-units td.t{white-space:normal}
+.ana-units .un{font-weight:700}
+.ana-units small.wt{display:block;font-size:10px;color:#b25e00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .ana-bar{position:relative;flex:1;height:7px;background:#eceff5;border-radius:4px}
 .ana-bar i{position:absolute;inset:0 auto 0 0;background:#252261;border-radius:4px}
 .ana-bar.strong i{background:var(--a-st)}.ana-bar.weak i{background:var(--a-wk)}
 .ana-bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:#151a26;margin-left:-1px}
 .ana-comment p{margin:0 0 2px;line-height:1.6}
 .ana-lines{height:44px;background:repeating-linear-gradient(transparent 0 21px,#dfe3ec 21px 22px)}
+.ana-foot span:last-child{white-space:nowrap}
 .ana-foot{display:flex;justify-content:space-between;gap:16px;margin-top:10px;padding-top:6px;border-top:1px solid #dfe3ec;font-size:9.5px;color:#7a8090}
 .ana-loading{padding:40px;text-align:center}
 @media print{

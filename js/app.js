@@ -2073,21 +2073,14 @@ async function openAnalysis(uid, days = anaDays) {
     Backend.attemptsOf(uid).catch(() => ({})),
     u.class ? classAttempts(u.class).catch(() => []) : []]);
   if (anaUid !== uid) return;
-  const d = Analysis.build({ results, attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, from, to });
+  const d = Analysis.build({ results, attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, units: taxUnits, from, to });
   const fmt = t => { const x = new Date(t); return `${x.getFullYear()}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getDate()).padStart(2, '0')}`; };
   const kpi = d.kpi, n = v => v == null ? '–' : v;
-  // A4 한 장: 시험은 최근 14회, 문법 항목은 24개까지(우수·보완 항목은 항상 포함, 나머지는 많이 푼 순)
-  const T_MAX = 14, P_MAX = 24;
+  // A4 한 장: 시험은 최근 14회, 문법은 대단원(최대 12줄)으로 묶고 단원 안의 약한 항목만 이름을 붙임
+  const T_MAX = 14;
   const tShow = d.tests.slice(-T_MAX), tHid = d.tests.length - tShow.length;
-  let pShow = d.topics;
-  if (pShow.length > P_MAX) {
-    const must = pShow.filter(t => t.mark), rest = pShow.filter(t => !t.mark).sort((x, y) => y.n - x.n);
-    const keep = new Set([...must, ...rest].slice(0, P_MAX));
-    pShow = d.topics.filter(t => keep.has(t));
-  }
-  const pHid = d.topics.length - pShow.length;
   const acc = d.topics.length ? Math.round(d.topics.reduce((a, t) => a + t.c, 0) / Math.max(1, kpi.solved) * 100) : null;
-  const names = xs => xs.map(t => `${esc(t.topic)} <small>${t.p}%</small>`).join(', ');
+  const names = xs => xs.map(u => `${esc(u.unit)} <small>${u.p}%${u.weakTopics?.length && u.mark === 'weak' ? ` · ${u.weakTopics.slice(0, 2).map(esc).join(', ')}` : ''}</small>`).join(', ');
   box.innerHTML = `<div class="ana-tools no-print">
       <button type="button" class="btn line sm" id="anaClose">← 학생 목록</button>
       <div class="seg" role="group" aria-label="기간">${[[30, '최근 1개월'], [90, '최근 3개월'], [0, '전체']].map(([v, l]) => `<button type="button" class="${v === days ? 'on' : ''}" data-ana-days="${v}">${l}</button>`).join('')}</div>
@@ -2106,21 +2099,21 @@ async function openAnalysis(uid, days = anaDays) {
         <div><span>오답 클리닉</span><b>${kpi.retests}<small>회</small></b></div>
       </div>
       <div class="ana-sum">
-        <div class="st"><b>강점</b>${d.strong.length ? names(d.strong) : '<span class="muted">아직 없음 (항목당 3문제 이상, 80% 이상)</span>'}</div>
-        <div class="wk"><b>보완</b>${d.weak.length ? names(d.weak) : '<span class="muted">60% 미만 항목 없음</span>'}</div>
+        <div class="st"><b>강점</b>${d.strong.length ? names(d.strong) : '<span class="muted">아직 없음 (단원당 5문제 이상, 80% 이상)</span>'}</div>
+        <div class="wk"><b>보완</b>${d.weak.length ? names(d.weak) : d.weakTopics.length ? `<span>단원은 무난 · 항목만 ${d.weakTopics.map(t => `${esc(t.topic)} <small>${t.p}%</small>`).join(', ')}</span>` : '<span class="muted">60% 미만 단원 없음</span>'}</div>
       </div>
       <div class="ana-cols">
         <section><h2 class="ana-h"><span>1</span>시험별 성취도${tHid ? ` <small>최근 ${T_MAX}회 · 이전 ${tHid}회 생략</small>` : ''}</h2>
           <table class="ana-tbl"><thead><tr><th class="l">시험</th><th>점수</th><th class="w">정답률</th><th title="난이도 하·중·상별 맞은 수">하·중·상</th><th>날짜</th></tr></thead><tbody>
-          ${tShow.map(t => `<tr${t.retest ? ' class="rt"' : ''}><td class="l t">${t.retest ? `<i class="ct">클리닉</i>${esc((t.title.match(/^재시험 (\d+)차/) || [])[1] ? `${t.title.match(/^재시험 (\d+)차/)[1]}차 재시험` : t.title)}` : esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="w">${anaBar(t.p)}<em>${t.p}</em></td><td class="lv3">${t.band.map(b => b.t ? `${b.c}/${b.t}` : '–').join(' · ')}</td><td>${fmt(t.at).slice(5)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이 기간에 본 시험이 없습니다.</td></tr>'}
+          ${tShow.map(t => `<tr${t.retest ? ' class="rt"' : ''}><td class="l t">${t.retest ? `<i class="ct">클리닉</i>${esc((t.title.match(/^재시험 (\d+)차/) || [])[1] ? `${t.title.match(/^재시험 (\d+)차/)[1]}차 재시험` : t.title)}` : esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="w"><div class="wb">${anaBar(t.p)}<em>${t.p}</em></div></td><td class="lv3">${t.band.map(b => b.t ? `${b.c}/${b.t}` : '–').join(' · ')}</td><td>${fmt(t.at).slice(5)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이 기간에 본 시험이 없습니다.</td></tr>'}
           </tbody></table></section>
-        <section><h2 class="ana-h"><span>2</span>문법 항목별 성취도${pHid ? ` <small>외 ${pHid}개 항목</small>` : ''}</h2>
-          <table class="ana-tbl"><thead><tr><th class="l">문법 항목</th><th>문항</th><th class="w">정답률 <i class="lg">┃반 평균</i></th></tr></thead><tbody>
-          ${pShow.map(t => `<tr><td class="l t">${t.mark === 'weak' ? '<b class="wk">보완</b>' : t.mark === 'strong' ? '<b class="st">우수</b>' : ''}${esc(t.topic)}</td><td>${t.n}</td><td class="w">${anaBar(t.p, t.cls, t.mark)}<em>${t.p}</em></td></tr>`).join('') || '<tr><td colspan="3" class="muted">이 기간에 푼 문제가 없습니다.</td></tr>'}
+        <section><h2 class="ana-h"><span>2</span>단원별 성취도 <small>${d.topics.length}개 문법 항목을 ${d.units.length}개 단원으로</small></h2>
+          <table class="ana-tbl ana-units"><thead><tr><th class="l">단원</th><th>문항</th><th class="w">정답률 <i class="lg">┃반 평균</i></th></tr></thead><tbody>
+          ${d.units.map(u => `<tr><td class="l t">${u.mark === 'weak' ? '<b class="wk">보완</b>' : u.mark === 'strong' ? '<b class="st">우수</b>' : ''}<span class="un">${esc(u.unit)}</span>${u.weakTopics.length ? `<small class="wt">▸ ${u.weakTopics.map(esc).join(', ')}</small>` : ''}</td><td>${u.n}</td><td class="w"><div class="wb">${anaBar(u.p, u.cls, u.mark)}<em>${u.p}</em></div></td></tr>`).join('') || '<tr><td colspan="3" class="muted">이 기간에 푼 문제가 없습니다.</td></tr>'}
           </tbody></table></section>
       </div>
       <section class="ana-comment"><h2 class="ana-h"><span>3</span>선생님 의견</h2><p>${esc(Analysis.comment(d, u.name))}</p><div class="ana-lines"></div></section>
-      <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 우수 80% 이상 · 보완 60% 미만.</span><span>엔픽영어 EN·PEAK</span></footer>
+      <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 단원 우수 80% 이상 · 보완 60% 미만, ▸ 표시는 단원 안에서 60% 미만인 항목.</span><span>엔픽영어 EN·PEAK</span></footer>
     </article>`;
 }
 function closeAnalysis() { anaUid = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
