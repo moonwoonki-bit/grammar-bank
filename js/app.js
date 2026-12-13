@@ -1,16 +1,16 @@
 {
 /* =========================================================
    문법 서술형 문제은행 — 화면 동작
+   저장은 모두 Backend(js/backend.js)를 거칩니다: 로컬 모드 / Firebase 모드 공통
    구역: 공통 · 상태 · 문제 풀기 · 오답노트 · 시험(학생) · 성적표
-        · 시험 출제(선생님) · 성적(선생님) · 문제 등록 · 화면 전환 · 시작
+        · 시험 출제 · 성적 · 학생 관리 · 문제 등록(선생님) · 화면 전환 · 로그인 · 시작
    ========================================================= */
 const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', condition: '조건 영작', transform: '문장 전환', blank: '빈칸 완성' };
 const LEVELS = { 1: '기본', 2: '중급', 3: '심화' };
 const STATUS = { correct: '정답', wrong: '오답', review: '확인 필요' };
 const LONG = new Set(['arrange', 'condition', 'transform']);
-const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'results', 'admin'] };
-const LEGACY = { attempts: 'gq.attempts.v1', custom: 'gq.custom.v1', cart: 'gq.cart.v1' }; // 로그인 도입 전 저장 키
-const LOCAL_TESTS = 'gq.tests.local.v1';  // 이 기기에서 배정한 시험 (모든 계정이 공유)
+const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'results', 'students', 'admin'] };
+const ALL_VIEWS = ['bank', 'exam', 'notes', 'assign', 'results', 'students', 'admin'];
 
 /* ---------- 공통 ---------- */
 const $ = s => document.querySelector(s);
@@ -22,6 +22,7 @@ const arr = v => (Array.isArray(v) ? v : []);
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0);
 const fmtDate = t => { try { return new Date(t).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return ''; } };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const sortKo = list => [...list].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
 
 // 브라우저 confirm()이 막힌 환경에서도 동작하는 확인 창
 function ask(msg, okLabel = '확인') {
@@ -34,6 +35,20 @@ function ask(msg, okLabel = '확인') {
     $('#dlgOk').onclick = () => done(true); $('#dlgCancel').onclick = () => done(false);
     addEventListener('keydown', key);
   });
+}
+let toastTimer = null;
+function toast(msg, bad = false) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('bad', bad); t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 6000 : 3000);
+}
+// 버튼을 누른 동안 중복 클릭을 막고, 실패하면 알림
+async function busy(btn, fn) {
+  if (btn?.disabled) return;
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = '처리 중…'; }
+  try { return await fn(); }
+  catch (e) { console.error(e); toast(e.message || '문제가 생겼습니다. 다시 시도해 주세요.', true); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } }
 }
 
 /* ---------- 데이터 검사: 잘못된 항목은 건너뛰고 콘솔에 이유를 남김 ---------- */
@@ -67,45 +82,57 @@ function sanitizeTests(list, source) {
     const ok = t && typeof t.id === 'string' && t.id && !seen.has(t.id) && Array.isArray(t.questions) && t.questions.length;
     if (!ok) { console.warn(`[문제은행] ${source} 시험 건너뜀 (${t?.id ?? '?'})`); continue; }
     seen.add(t.id);
-    out.push({ id: t.id, title: String(t.title || '문법 서술형 평가'), classes: arr(t.classes).map(String), questions: t.questions.map(String), created: String(t.created || '') });
+    out.push({ id: t.id, title: String(t.title || '문법 서술형 평가'), classes: arr(t.classes).map(String), questions: t.questions.map(String), created: String(t.created || ''), shared: t.shared !== false });
   }
   return out;
 }
 
 /* ---------- 상태 ---------- */
-let base = [], baseTests = [], localTests = sanitizeTests(Auth.local.get(LOCAL_TESTS, []), '이 기기');
-let user = null, store = null;            // 로그인한 계정과 그 계정 전용 저장소
-let custom = [], attempts = {}, cart = [], results = {}, drafts = {};
+let base = [], tests = [], people = [];   // people: 선생님이 보는 계정 목록
+let user = null;
+let custom = [], attempts = {}, cart = [], results = {}, drafts = {}, selfTest = null;
 let typeFilter = '', loadError = false;
 let currentId = null, built = [], similarFrom = null;
 let exam = null;                          // 응시 중인 시험 { test, answers, built }
+let resRows = [], newAccounts = [];
 
 const isTeacher = () => user?.role === 'teacher';
 const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id))];
 const byId = id => all().find(q => q.id === id);
-const allTests = () => [...baseTests, ...localTests.filter(l => !baseTests.some(b => b.id === l.id))];
-const testById = id => allTests().find(t => t.id === id);
-const myTests = () => allTests().filter(t => t.classes.includes(user.class) || t.classes.includes('전체'));
+const testById = id => tests.find(t => t.id === id);
+const myTests = () => tests.filter(t => t.classes.includes(user.class) || t.classes.includes('전체'));
 const testQs = t => t.questions.map(byId).filter(Boolean);
+const students = () => people.filter(u => u.role === 'student');
+const classList = () => sortKo([...new Set(students().map(u => u.class).filter(Boolean))]);
+const uidOf = u => u.uid || u.id;
 
-function loadUserData() {
-  const legacy = Auth.local.get(LEGACY.attempts, null);   // 로그인 도입 전 기록은 처음 로그인한 계정으로 옮김
-  if (legacy && !store.get('attempts', null)) {
-    store.set('attempts', legacy); store.set('custom', Auth.local.get(LEGACY.custom, [])); store.set('cart', Auth.local.get(LEGACY.cart, []));
-  }
-  Object.values(LEGACY).forEach(k => Auth.local.del(k));
-  attempts = obj(store.get('attempts', {}));
-  custom = sanitize(store.get('custom', []), '내 문제').map(q => ({ ...q, custom: true }));
-  cart = arr(store.get('cart', [])).map(String);
-  results = obj(store.get('results', {}));
-  drafts = obj(store.get('drafts', {}));
+async function loadUserData() {
+  const d = await Backend.loadMine();
+  attempts = obj(d.attempts);
+  custom = sanitize(d.custom, '내 문제').map(q => ({ ...q, custom: true }));
+  cart = arr(d.cart).map(String);
+  drafts = obj(d.drafts);
+  selfTest = d.selfTest && Array.isArray(d.selfTest.questions) ? d.selfTest : null;
+  results = Object.fromEntries(arr(d.results).filter(r => r && r.testId).map(r => [r.testId, r]));
+  tests = sanitizeTests(await Backend.listTests(), '시험');
+  people = isTeacher() ? await Backend.listUsers() : [];
 }
-const saveAttempts = () => store.set('attempts', attempts);
-const saveCart = () => store.set('cart', cart);
-const saveCustom = () => store.set('custom', custom);
-const saveResults = () => store.set('results', results);
-const saveDrafts = () => store.set('drafts', drafts);
-const saveLocalTests = () => Auth.local.set(LOCAL_TESTS, localTests);
+const saveAttempts = () => Backend.saveMine('attempts', attempts);
+const saveCart = () => Backend.saveMine('cart', cart);
+const saveCustom = () => Backend.saveMine('custom', custom);
+const saveDrafts = () => Backend.saveMine('drafts', drafts);
+const saveSelfTest = () => Backend.saveMine('selfTest', selfTest);
+
+// 저장된 답으로 다시 채점: 점수는 항상 답안에서 계산 (저장된 점수를 고쳐도 소용없음)
+function regrade(res) {
+  const qs = arr(res.questionIds).map(byId);
+  const items = qs.map((q, i) => {
+    if (!q) return res.items?.[i] || { id: res.questionIds[i], status: 'wrong', score: 0, max: 0 };
+    const r = Grader.gradeQuestion(q, arr(arr(res.answers)[i]));
+    return { id: q.id, status: r.status, score: r.score, max: r.max };
+  });
+  return { ...res, items, score: Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10, max: items.reduce((s, i) => s + i.max, 0) };
+}
 
 /* ---------- 공통 조각 ---------- */
 const lvDots = n => `<span class="lv" title="${LEVELS[n]}">${[1, 2, 3].map(i => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
@@ -120,7 +147,7 @@ function itemHTML(q, opts = {}) {
   </li>`;
 }
 
-// 제시 문장·우리말·조건·주어진 말 (풀이, 시험, 시험지, 성적표에서 같이 씀)
+// 제시 문장·우리말·조건·주어진 말 (풀이, 시험, 성적표에서 같이 씀)
 function qBody(q) {
   return `${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
     ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
@@ -136,8 +163,8 @@ const inputHTML = (q, f, id, value = '') => {
     : `<input id="${id}" value="${esc(value)}" spellcheck="false" autocapitalize="none" placeholder="답 입력">`;
   return `<label>${esc(f.label || '답')}${input}${wc ? `<span class="wc" data-wc="${id}">0단어</span>` : ''}</label>`;
 };
-function updateWordCounts(root = document) {
-  root.querySelectorAll('[data-wc]').forEach(s => { s.textContent = `${Grader.countWords(document.getElementById(s.dataset.wc)?.value)}단어`; });
+function updateWordCounts(rootEl = document) {
+  rootEl.querySelectorAll('[data-wc]').forEach(s => { s.textContent = `${Grader.countWords(document.getElementById(s.dataset.wc)?.value)}단어`; });
 }
 
 /* 비슷한 문제: 같은 문법 항목 중 아직 못 맞힌 문제 우선, 없으면 같은 유형 */
@@ -163,7 +190,7 @@ function fillFilters() {
   const qs = all();
   $('#typeTabs').innerHTML = [['', '전체'], ...Object.entries(TYPES)].map(([k, v]) =>
     `<button type="button" class="tab" role="tab" data-type="${k}" aria-selected="${k === typeFilter}">${v}<small>${k ? qs.filter(q => q.type === k).length : qs.length}</small></button>`).join('');
-  const topics = [...new Set(qs.map(q => q.topic))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const topics = sortKo([...new Set(qs.map(q => q.topic))]);
   const cur = $('#fTopic').value;
   $('#fTopic').innerHTML = '<option value="">문법 항목 전체</option>' + topics.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   $('#fTopic').value = topics.includes(cur) ? cur : '';
@@ -188,8 +215,7 @@ function renderList() {
 function renderHero() {
   let stats;
   if (isTeacher()) {
-    const taken = Auth.resultsOnThisDevice().filter(r => r.user.role === 'student' && testById(r.result.testId)).length;
-    stats = [['전체 문항', all().length], ['문법 항목', new Set(all().map(q => q.topic)).size], ['배정한 시험', allTests().length], ['이 기기 응시', taken]];
+    stats = [['전체 문항', all().length], ['문법 항목', new Set(all().map(q => q.topic)).size], ['배정한 시험', tests.length], ['학생 수', students().length]];
   } else {
     const done = Object.keys(attempts).filter(byId);
     const right = done.filter(id => attempts[id].status === 'correct').length;
@@ -313,11 +339,27 @@ function renderNotes() {
    ========================================================= */
 function examPanel(name) { ['examHome', 'examTake', 'examReport'].forEach(id => { $('#' + id).hidden = id !== name; }); }
 
-function renderExamHome() {
+// 시험 탭을 열 때마다 새로 배정된 시험·재응시 허용을 서버에서 다시 받아 옴
+let examSync = 0;
+async function syncExams() {
+  if (!Backend.shared || !user || isTeacher()) return;
+  const n = ++examSync;
+  try {
+    const [ts, rs] = await Promise.all([Backend.listTests(), Backend.myResults()]);
+    if (n !== examSync || !user) return;
+    tests = sanitizeTests(ts, '시험');
+    results = Object.fromEntries(rs.filter(r => r && r.testId).map(r => [r.testId, r]));
+    refreshBadges();
+    if (!exam && !$('#view-exam').hidden && !$('#examHome').hidden) renderExamHome(false);
+  } catch (e) { console.warn('[문제은행] 시험 목록 새로고침 실패', e); }
+}
+
+function renderExamHome(sync = true) {
   exam = null; examPanel('examHome');
-  const tests = myTests();
-  $('#assignedList').innerHTML = tests.length ? tests.map(t => {
-    const qs = testQs(t), res = results[t.id], draft = drafts[t.id];
+  if (sync) syncExams();
+  const mine = myTests();
+  $('#assignedList').innerHTML = mine.length ? mine.map(t => {
+    const qs = testQs(t), res = results[t.id] && regrade(results[t.id]), draft = drafts[t.id];
     const total = qs.reduce((s, q) => s + q.points, 0);
     return `<div class="test-card card${res ? ' done' : ''}">
       <div class="tags">${t.classes.map(c => `<span class="tag t">${esc(c)}</span>`).join('')}${t.created ? `<span class="tag">${esc(t.created)}</span>` : ''}</div>
@@ -327,18 +369,18 @@ function renderExamHome() {
         <button type="button" class="btn line" data-report="${esc(t.id)}">성적표 보기</button>`
         : `<button type="button" class="btn" data-take="${esc(t.id)}" ${qs.length ? '' : 'disabled'}>${draft ? '이어 풀기' : '응시하기'}</button>`}
     </div>`;
-  }).join('') : `<div class="empty">${user.class ? `${esc(user.class)}에 배정된 시험이 아직 없습니다.` : '반이 지정되지 않은 계정입니다. 선생님께 문의하세요.'}</div>`;
+  }).join('') : `<div class="empty">${user.class ? `${esc(user.class)}에 배정된 시험이 아직 없습니다.` : '분반이 지정되지 않은 계정입니다. 선생님께 문의하세요.'}</div>`;
 
-  const n = cart.filter(byId).length, selfDraft = store.get('selfTest', null);
+  const n = cart.filter(byId).length;
   $('#selfBox').innerHTML = `<div><b>문제 풀기에서 담은 문제 ${n}개</b>
       <p class="muted" style="margin:4px 0 0">원하는 문제를 담아 나만의 시험을 볼 수 있어요. 시험처럼 끝까지 푼 뒤 한 번에 채점합니다.</p></div>
     <div class="actions">
-      ${selfDraft && drafts.self ? '<button type="button" class="btn line" data-take="self">풀던 시험지 이어 풀기</button>' : ''}
+      ${selfTest && drafts.self ? '<button type="button" class="btn line" data-take="self">풀던 시험지 이어 풀기</button>' : ''}
       <button type="button" class="btn" data-take="self-new" ${n ? '' : 'disabled'}>이 문제들로 시험 보기</button>
       ${n ? '' : '<a class="btn line" href="#bank">문제 담으러 가기</a>'}
     </div>`;
 
-  const past = Object.values(results).sort((a, b) => b.at - a.at);
+  const past = Object.values(results).map(regrade).sort((a, b) => b.at - a.at);
   $('#pastList').innerHTML = past.length ? past.map(r => `<li class="item" data-report="${esc(r.testId)}" tabindex="0">
       <div class="tags">${r.self ? '<span class="tag">내 시험지</span>' : '<span class="tag t">배정 시험</span>'}<span class="tag">${fmtDate(r.at)}</span></div>
       <div class="side"><b class="big-score">${r.score}<small> / ${r.max}</small></b></div>
@@ -362,7 +404,7 @@ function renderTake() {
         <button type="button" class="btn line sm" id="leaveExam">나가기</button>
         <button type="button" class="btn sm" id="submitExam">제출하기</button></div>
     </div>
-    <p class="muted">답은 쓰는 대로 이 기기에 임시 저장됩니다. 나갔다가 다시 들어와도 이어서 풀 수 있어요.</p>
+    <p class="muted">답은 쓰는 대로 임시 저장됩니다. 나갔다가 다시 들어와도 이어서 풀 수 있어요.</p>
     <ol class="exam-list">
       ${qs.map((q, qi) => `<li class="card xq" data-qi="${qi}">
         <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span><span>${q.points}점</span></div>
@@ -381,39 +423,42 @@ function renderTake() {
 
 const answeredCount = () => exam.answers.filter(a => a.some(v => v.trim())).length;
 function updateProgress() { const p = $('#progress'); if (p) p.textContent = `답한 문항 ${answeredCount()} / ${exam.answers.length}`; }
-
 function saveDraft() { drafts[exam.test.id] = exam.answers; saveDrafts(); }
 
 function syncExamChips(qi) {
   const q = testQs(exam.test)[qi], b = exam.built[qi] || [];
   let s = b.map(i => q.words[i]).join(' ');
   if (s) s = s[0].toUpperCase() + s.slice(1);
-  const input = document.getElementById(`x${qi}_0`); input.value = s;
+  document.getElementById(`x${qi}_0`).value = s;
   exam.answers[qi][0] = s;
   document.querySelectorAll(`[data-chips="${qi}"] .chip`).forEach(c => { const u = b.includes(+c.dataset.i); c.classList.toggle('used', u); c.disabled = u; });
   updateWordCounts($('#examTake')); updateProgress(); saveDraft();
 }
 
-async function submitExam() {
+async function submitExam(btn) {
   const left = exam.answers.length - answeredCount();
   const msg = left ? `답하지 않은 문항이 ${left}개 있어요. 그래도 제출할까요? 제출하면 고칠 수 없습니다.` : '제출하면 답을 고칠 수 없습니다. 제출할까요?';
   if (!(await ask(msg, '제출하기'))) return;
   const { test } = exam, qs = testQs(test);
-  const items = qs.map((q, qi) => {
-    const r = Grader.gradeQuestion(q, exam.answers[qi]);
-    recordAttempt(q, r);
-    return { id: q.id, status: r.status, score: r.score, max: r.max };
-  });
   const isSelf = test.id === 'self';
-  const rid = isSelf ? `self-${Date.now().toString(36)}` : test.id;
-  results[rid] = {
-    testId: rid, title: test.title, self: isSelf, questionIds: qs.map(q => q.id), answers: exam.answers, items,
-    score: Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10, max: items.reduce((s, i) => s + i.max, 0), at: Date.now()
-  };
-  delete drafts[test.id]; if (isSelf) store.set('selfTest', null);
-  saveResults(); saveDrafts(); saveAttempts();
-  exam = null; refreshBadges();
-  showReport(results[rid], user, $('#examReport'), 'examReport');
+  const res = regrade({
+    testId: isSelf ? `self-${Date.now().toString(36)}` : test.id, title: test.title, self: isSelf,
+    questionIds: qs.map(q => q.id), answers: exam.answers, at: Date.now()
+  });
+  await busy(btn, async () => {
+    try { await Backend.submitResult(res); }
+    catch (e) {
+      if (e.code !== 'exists') throw new Error(`제출하지 못했습니다: ${e.message} 답은 그대로 남아 있으니 다시 제출해 주세요.`);
+      toast('이미 제출한 시험입니다.', true);
+    }
+    // 제출이 저장된 뒤에만 기록 반영
+    qs.forEach((q, qi) => recordAttempt(q, Grader.gradeQuestion(q, exam.answers[qi])));
+    results[res.testId] = res;
+    delete drafts[test.id]; if (isSelf) { selfTest = null; saveSelfTest(); }
+    saveDrafts(); saveAttempts();
+    exam = null; refreshBadges();
+    showReport(res, user, $('#examReport'), 'examReport');
+  });
 }
 
 /* =========================================================
@@ -424,7 +469,6 @@ function reportHTML(res, who, teacherView) {
   const correct = res.items.filter(i => i.status === 'correct').length;
   const review = res.items.filter(i => i.status === 'review').length;
   const p = pct(res.score, res.max);
-  // 문법 항목별 정답률
   const by = {};
   res.items.forEach((it, i) => { const t = qs[i]?.topic || '삭제된 문제'; (by[t] ||= { s: 0, m: 0 }); by[t].s += it.score; by[t].m += it.max; });
   const topics = Object.entries(by).map(([t, v]) => ({ t, s: v.s, m: v.m, p: pct(v.s, v.m) })).sort((a, b) => a.p - b.p);
@@ -464,7 +508,7 @@ function reportHTML(res, who, teacherView) {
     ${wrongIdx.length ? `<section><h2>틀린 문제 해설</h2>
       <ol class="wrong-list">${wrongIdx.map(i => {
         const q = qs[i], it = res.items[i];
-        if (!q) return `<li class="card">삭제된 문제입니다.</li>`;
+        if (!q) return '<li class="card">삭제된 문제입니다.</li>';
         const r = Grader.gradeQuestion(q, arr(res.answers[i]));
         return `<li class="card" value="${i + 1}">
           <div class="qno"><span class="num">${i + 1}</span><span class="tag">${esc(q.topic)}</span><span class="st ${it.status}">${STATUS[it.status]}</span></div>
@@ -481,7 +525,7 @@ function showReport(res, who, el, panel) {
   el.innerHTML = `<div class="actions no-print report-actions">
       <button type="button" class="btn line" data-back="${panel}">← ${teacherView ? '성적 목록' : '시험 목록'}</button>
       <button type="button" class="btn line" data-print>인쇄 / PDF 저장</button></div>
-    ${reportHTML(res, who, teacherView)}`;
+    ${reportHTML(regrade(res), who, teacherView)}`;
   if (teacherView) { $('#resHome').hidden = true; $('#resReport').hidden = false; }
   else examPanel('examReport');
   scrollTo(0, 0);
@@ -509,52 +553,103 @@ function renderSheet() {
 
 function renderAssign() {
   renderSheet();
-  const classes = Auth.classes();
+  const classes = classList();
   $('#classBoxes').innerHTML = classes.length
     ? classes.map(c => `<label class="check box-opt"><input type="checkbox" name="cls" value="${esc(c)}"> ${esc(c)}</label>`).join('')
-    : '<p class="muted">계정 파일에 반이 지정된 학생이 없습니다.</p>';
-  const tests = allTests();
+    : '<p class="muted">분반이 지정된 학생이 없습니다. 학생 관리에서 먼저 학생을 추가하세요.</p>';
+  $('#howto').hidden = Backend.shared;
   $('#testList').innerHTML = tests.length ? tests.map(t => {
-    const local = !baseTests.some(b => b.id === t.id);
+    const removable = Backend.shared || !t.shared;
+    const label = Backend.shared ? '배정됨' : (t.shared ? '전체 배포됨' : '이 기기만');
     return `<li class="item static">
-      <div class="tags">${t.classes.map(c => `<span class="tag t">${esc(c)}</span>`).join('')}<span class="tag">${testQs(t).length}문항</span><span class="tag ${local ? 'warn' : ''}">${local ? '이 기기만' : '전체 배포됨'}</span></div>
-      <div class="side"><button type="button" class="btn line sm" data-load="${esc(t.id)}">불러오기</button>${local ? `<button type="button" class="btn line sm" data-del-test="${esc(t.id)}">삭제</button>` : ''}</div>
+      <div class="tags">${t.classes.map(c => `<span class="tag t">${esc(c)}</span>`).join('')}<span class="tag">${testQs(t).length}문항</span><span class="tag ${!Backend.shared && !t.shared ? 'warn' : ''}">${label}</span></div>
+      <div class="side"><button type="button" class="btn line sm" data-load="${esc(t.id)}">불러오기</button>${removable ? `<button type="button" class="btn line sm" data-del-test="${esc(t.id)}">삭제</button>` : ''}</div>
       <div class="txt">${esc(t.title)}</div></li>`;
   }).join('') : '<li class="empty">배정한 시험이 없습니다.</li>';
 }
 
-const testsJson = () => JSON.stringify(allTests(), null, 2);
+const testsJson = () => JSON.stringify(tests.map(({ shared, ...t }) => t), null, 2);
+async function reloadTests() { tests = sanitizeTests(await Backend.listTests(), '시험'); }
 
 /* =========================================================
    성적 (선생님)
    ========================================================= */
-function renderResults() {
+async function renderResults() {
   $('#resHome').hidden = false; $('#resReport').hidden = true;
-  const tests = allTests();
+  $('#resNote').textContent = Backend.shared
+    ? '모든 학생의 결과입니다. 점수는 제출한 답안으로 다시 채점해 보여 줍니다.'
+    : '이 기기에서 응시한 학생들의 결과입니다. 학생이 다른 기기로 응시한 결과는 학생 성적표(인쇄/PDF)로 받아 주세요.';
   const cur = $('#resTest').value;
   $('#resTest').innerHTML = tests.length ? tests.map(t => `<option value="${esc(t.id)}">${esc(t.title)} (${t.classes.map(esc).join(', ')})</option>`).join('') : '<option value="">배정한 시험 없음</option>';
   if (tests.some(t => t.id === cur)) $('#resTest').value = cur;
   const t = testById($('#resTest').value);
   if (!t) { $('#resStats').innerHTML = ''; $('#resTable').innerHTML = ''; $('#resItems').innerHTML = '<p class="muted">시험을 먼저 배정하세요.</p>'; return; }
-
-  const rows = Auth.resultsOnThisDevice().filter(r => r.result.testId === t.id && r.user.role === 'student').sort((a, b) => b.result.score - a.result.score);
-  const scores = rows.map(r => r.result.score), max = testQs(t).reduce((s, q) => s + q.points, 0);
+  $('#resTable').innerHTML = '<tbody><tr><td class="muted">불러오는 중…</td></tr></tbody>';
+  try { resRows = (await Backend.listResults(t.id)).filter(r => r.user.role === 'student').map(r => ({ user: r.user, result: regrade(r.result) })); }
+  catch (e) { $('#resTable').innerHTML = `<tbody><tr><td class="fail">${esc(e.message)}</td></tr></tbody>`; return; }
+  if ($('#resTest').value !== t.id) return;   // 그 사이 다른 시험을 고름
+  resRows.sort((a, b) => b.result.score - a.result.score);
+  const scores = resRows.map(r => r.result.score), max = testQs(t).reduce((s, q) => s + q.points, 0);
   const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 10) / 10 : '-';
-  $('#resStats').innerHTML = [['응시 인원', rows.length], ['평균', scores.length ? `${avg}점` : '-', 'hl'], ['최고', scores.length ? `${Math.max(...scores)}점` : '-'], ['만점', `${max}점`]]
+  $('#resStats').innerHTML = [['응시 인원', resRows.length], ['평균', scores.length ? `${avg}점` : '-', 'hl'], ['최고', scores.length ? `${Math.max(...scores)}점` : '-'], ['만점', `${max}점`]]
     .map(([k, v, c]) => `<div class="stat ${c || ''}">${k}<b>${v}</b></div>`).join('');
 
-  const taken = new Set(rows.map(r => r.user.id));
-  const missing = Auth.users().filter(u => u.role === 'student' && (t.classes.includes(u.class) || t.classes.includes('전체')) && !taken.has(u.id));
-  $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>반</th><th>점수</th><th>정답률</th><th>제출</th><th></th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td>
-      <td>${fmtDate(r.result.at)}</td><td><button type="button" class="btn line sm" data-res-user="${esc(r.user.id)}">성적표</button></td></tr>`).join('')}
-    ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td class="muted">이 기기 기준</td><td></td></tr>`).join('')}
-    ${rows.length + missing.length ? '' : '<tr><td colspan="6" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
+  const taken = new Set(resRows.map(r => uidOf(r.user)));
+  const missing = students().filter(u => (t.classes.includes(u.class) || t.classes.includes('전체')) && !taken.has(uidOf(u)));
+  $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>제출</th><th></th></tr></thead><tbody>
+    ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td>
+      <td>${fmtDate(r.result.at)}</td><td><div class="actions"><button type="button" class="btn line sm" data-res-row="${i}">성적표</button><button type="button" class="btn line sm" data-reset-row="${i}">재응시 허용</button></div></td></tr>`).join('')}
+    ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td class="muted">${Backend.shared ? '' : '이 기기 기준'}</td><td></td></tr>`).join('')}
+    ${resRows.length + missing.length ? '' : '<tr><td colspan="6" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
 
-  $('#resItems').innerHTML = rows.length ? testQs(t).map((q, i) => {
-    const ok = rows.filter(r => r.result.items[i]?.status === 'correct').length, p = pct(ok, rows.length);
+  $('#resItems').innerHTML = resRows.length ? testQs(t).map((q, i) => {
+    const ok = resRows.filter(r => r.result.items[i]?.status === 'correct').length, p = pct(ok, resRows.length);
     return `<div class="bar-row${p < 50 ? ' low' : ''}"><span>${i + 1}번 · ${esc(q.topic)}</span><div class="bar"><i style="width:${p}%"></i></div><b>${p}%</b></div>`;
-  }).join('') : '<p class="muted">이 기기에서 응시한 학생이 아직 없습니다.</p>';
+  }).join('') : '<p class="muted">아직 응시한 학생이 없습니다.</p>';
+}
+
+/* =========================================================
+   학생 관리 (선생님)
+   ========================================================= */
+function renderStudents() {
+  $('#stuNote').textContent = Backend.mode === 'firebase'
+    ? '아이디는 enpeak001부터 차례로 붙고, 비밀번호는 무작위 6자리로 만들어집니다. 학생은 로그인 후 비밀번호를 바꿀 수 있어요.'
+    : '로컬 모드에서는 화면에서 계정을 만들 수 없습니다. 명단을 tools/roster.js로 넣거나 서버 모드로 바꾸세요.';
+  $('#stuForm').hidden = Backend.mode !== 'firebase';
+  const classes = classList(), cur = $('#stuClass').value;
+  $('#stuClass').innerHTML = '<option value="">분반 전체</option>' + classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('#stuClass').value = classes.includes(cur) ? cur : '';
+  const list = students().filter(u => !$('#stuClass').value || u.class === $('#stuClass').value);
+  $('#stuCount').textContent = `${list.length}명`;
+  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th></tr></thead><tbody>
+    ${list.map(u => `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">학생이 없습니다.</td></tr>'}</tbody>`;
+  $('#newAccounts').hidden = !newAccounts.length;
+  $('#newTable').innerHTML = `<thead><tr><th>아이디</th><th>비밀번호</th><th>이름</th><th>분반</th></tr></thead><tbody>
+    ${newAccounts.map(a => `<tr><td>${esc(a.loginId)}</td><td><b>${esc(a.password)}</b></td><td>${esc(a.name)}</td><td>${esc(a.class)}</td></tr>`).join('')}</tbody>`;
+  $('#accountSheet').innerHTML = newAccounts.map(a => `<div class="acc"><b>${esc(a.name)}</b> <small>${esc(a.class)}</small>
+    <dl><dt>아이디</dt><dd>${esc(a.loginId)}</dd><dt>비밀번호</dt><dd>${esc(a.password)}</dd></dl><small>${esc(location.origin + location.pathname)}</small></div>`).join('');
+}
+
+// "A반, 김민준" / "김민준 A반" / 탭 구분 모두 허용
+function parseRosterLines(text) {
+  return text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map((l, n) => {
+    let parts = l.split(/\s*[,\t]\s*/).filter(Boolean);
+    if (parts.length < 2) parts = l.split(/\s+/);
+    if (parts.length < 2) return { line: n + 1, error: true };
+    let [a, b] = parts;
+    const looksClass = s => /반$/.test(s) || /^[A-Za-z0-9]{1,4}$/.test(s);
+    if (looksClass(b) && !looksClass(a)) [a, b] = [b, a];
+    return { line: n + 1, class: a, name: b };
+  });
+}
+function nextLoginIds(count) {
+  let max = 0;
+  for (const u of people) { const m = String(u.id).match(/^enpeak(\d{3,})$/); if (m) max = Math.max(max, +m[1]); }
+  return Array.from({ length: count }, (_, i) => `enpeak${String(max + 1 + i).padStart(3, '0')}`);
+}
+function randomPw() {
+  const a = new Uint32Array(1); crypto.getRandomValues(a);
+  return String(a[0] % 1000000).padStart(6, '0');
 }
 
 /* =========================================================
@@ -643,15 +738,14 @@ function toggleCart(id) {
 
 function route() {
   if (!user) return;
-  const allowed = VIEWS[user.role];
   let v = location.hash.slice(1);
   if (v === 'test') v = isTeacher() ? 'assign' : 'exam';    // 예전 주소 호환
-  if (!allowed.includes(v)) v = 'bank';
-  if (v !== 'exam') exam = null;
-  ['bank', 'exam', 'notes', 'assign', 'results', 'admin'].forEach(x => { $('#view-' + x).hidden = x !== v; });
+  if (!VIEWS[user.role].includes(v)) v = 'bank';
+  if (v !== 'exam' && exam) { saveDraft(); exam = null; }
+  ALL_VIEWS.forEach(x => { $('#view-' + x).hidden = x !== v; });
   $('#hero').hidden = v !== 'bank';
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, results: renderResults, admin: renderCustom })[v]();
+  ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
 }
 
 function goSolve(id, from = null) {
@@ -661,33 +755,75 @@ function goSolve(id, from = null) {
   currentId = id; route(); select(id, true, from);
 }
 
-/* ---------- 로그인 ---------- */
-function enter(profile) {
-  user = profile; store = Auth.store(user.id);
-  loadUserData();
-  currentId = null; typeFilter = ''; exam = null;
+/* =========================================================
+   로그인 · 자동 로그아웃 · 비밀번호 변경
+   ========================================================= */
+async function enter(profile) {
+  user = profile;
+  document.body.dataset.auth = 'loading';
+  try { await loadUserData(); }
+  catch (e) { console.error(e); user = null; await Backend.logout().catch(() => {}); showLogin(e.message || '데이터를 불러오지 못했습니다.'); return; }
+  currentId = null; typeFilter = ''; exam = null; newAccounts = [];
   $('#userName').textContent = isTeacher() ? user.name : `${user.name} 님${user.class ? ` · ${user.class}` : ''}`;
+  $('#pwBtn').hidden = Backend.mode !== 'firebase';
   document.body.dataset.auth = 'in';
   document.body.dataset.role = user.role;
+  lastActive = Date.now();
   fillFilters(); refreshBadges(); route();
 }
 
 function showLogin(msg = '') {
-  user = null; store = null; attempts = {}; custom = []; cart = []; results = {}; drafts = {}; exam = null;
+  user = null; attempts = {}; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
-  $('#loginMsg').textContent = msg;
   $('#loginForm').reset();
+  $('#loginMsg').textContent = msg;
   setTimeout(() => $('#loginId').focus(), 0);
+}
+
+async function logout(msg = '') {
+  if (exam) saveDraft();
+  await Backend.logout().catch(() => {});
+  history.replaceState(null, '', '#bank');
+  showLogin(msg);
 }
 
 $('#loginForm').addEventListener('submit', e => {
   e.preventDefault();
-  const s = Auth.login($('#loginId').value, $('#loginPw').value, $('#keep').checked);
-  if (!s) { $('#loginMsg').textContent = '아이디 또는 비밀번호가 맞지 않습니다.'; $('#loginPw').value = ''; $('#loginPw').focus(); return; }
-  $('#loginMsg').textContent = '';
-  enter(s);
+  busy(e.submitter || $('#loginForm .btn'), async () => {
+    $('#loginMsg').textContent = '';
+    let s;
+    try { s = await Backend.login($('#loginId').value, $('#loginPw').value, $('#keep').checked); }
+    catch (err) { $('#loginMsg').textContent = err.message; return; }
+    if (!s) { $('#loginMsg').textContent = '아이디 또는 비밀번호가 맞지 않습니다.'; $('#loginPw').value = ''; $('#loginPw').focus(); return; }
+    await enter(s);
+  });
 });
-$('#logout').addEventListener('click', () => { Auth.logout(); history.replaceState(null, '', '#bank'); showLogin(); });
+$('#logout').addEventListener('click', () => logout());
+
+// 자리를 비우면 자동 로그아웃 (공용 PC 대비)
+let lastActive = Date.now();
+['pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (user && Backend.idleMinutes && Date.now() - lastActive > Backend.idleMinutes * 60000) logout(`${Backend.idleMinutes}분 동안 사용하지 않아 자동으로 로그아웃했습니다.`);
+}, 30000);
+
+$('#pwBtn').addEventListener('click', () => { $('#pwForm').reset(); $('#pwMsg').textContent = ''; $('#pwDialog').hidden = false; $('#pwOld').focus(); });
+$('#pwCancel').addEventListener('click', () => { $('#pwDialog').hidden = true; });
+$('#pwForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const n1 = $('#pwNew').value, n2 = $('#pwNew2').value;
+  if (n1 !== n2) { $('#pwMsg').textContent = '새 비밀번호가 서로 다릅니다.'; return; }
+  if (n1.length < 6) { $('#pwMsg').textContent = '비밀번호는 6자 이상이어야 합니다.'; return; }
+  busy(e.submitter, async () => {
+    try { await Backend.changePassword($('#pwOld').value, n1); }
+    catch (err) { $('#pwMsg').textContent = err.message; return; }
+    $('#pwDialog').hidden = true; toast('비밀번호를 바꿨습니다.');
+  });
+});
+
+addEventListener('gq-save-error', e => toast(`저장하지 못했습니다: ${e.detail?.message || ''} 인터넷 연결을 확인해 주세요.`, true));
+// 창을 닫거나 다른 탭으로 갈 때 밀린 저장을 바로 보냄
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Backend.flush().catch(() => {}); });
 
 /* =========================================================
    이벤트
@@ -748,9 +884,9 @@ $('#view-exam').addEventListener('click', async e => {
     const id = take.dataset.take;
     if (id === 'self-new') {
       if (drafts.self && !(await ask('풀던 내 시험지가 있습니다. 지우고 새로 시작할까요?', '새로 시작'))) return;
-      const t = { id: 'self', title: `내 시험지 (${today()})`, classes: [], questions: cart.filter(byId) };
-      store.set('selfTest', t); delete drafts.self; saveDrafts(); startExam(t);
-    } else if (id === 'self') { const t = store.get('selfTest', null); if (t) startExam(t); }
+      selfTest = { id: 'self', title: `내 시험지 (${today()})`, classes: [], questions: cart.filter(byId) };
+      saveSelfTest(); delete drafts.self; saveDrafts(); startExam(selfTest);
+    } else if (id === 'self') { if (selfTest) startExam(selfTest); }
     else { const t = testById(id); if (t && !results[t.id]) startExam(t); }
     return;
   }
@@ -764,7 +900,7 @@ $('#view-exam').addEventListener('click', async e => {
   if (chip) { const qi = +chip.closest('[data-chips]').dataset.chips; (exam.built[qi] ||= []).push(+chip.dataset.i); syncExamChips(qi); return; }
   if (t.dataset.undo) { exam.built[+t.dataset.undo]?.pop(); syncExamChips(+t.dataset.undo); }
   else if (t.dataset.reset) { exam.built[+t.dataset.reset] = []; syncExamChips(+t.dataset.reset); }
-  else if (t.id === 'submitExam' || t.id === 'submitExam2') submitExam();
+  else if (t.id === 'submitExam' || t.id === 'submitExam2') submitExam(t);
   else if (t.id === 'leaveExam') { saveDraft(); renderExamHome(); scrollTo(0, 0); }
 });
 $('#view-exam').addEventListener('input', e => {
@@ -787,11 +923,13 @@ $('#assignForm').addEventListener('submit', e => {
   const classes = [...e.target.querySelectorAll('[name=cls]:checked')].map(c => c.value);
   const questions = cart.filter(byId);
   if (!questions.length) { $('#assignMsg').textContent = '먼저 문제를 담아 주세요.'; return; }
-  if (!classes.length) { $('#assignMsg').textContent = '배정할 반을 골라 주세요.'; return; }
+  if (!classes.length) { $('#assignMsg').textContent = '배정할 분반을 골라 주세요.'; return; }
   const t = { id: 't' + Date.now().toString(36), title: $('#sheetTitle').value.trim() || '문법 서술형 평가', classes, questions, created: today() };
-  localTests.push(t); saveLocalTests();
-  $('#assignMsg').textContent = `${classes.join(', ')}에 '${t.title}'(${questions.length}문항)을 배정했습니다. 이 기기에서 바로 응시할 수 있어요.`;
-  renderAssign();
+  busy(e.submitter, async () => {
+    await Backend.saveTest(t); await reloadTests();
+    renderAssign();
+    $('#assignMsg').textContent = `${classes.join(', ')}에 '${t.title}'(${questions.length}문항)을 배정했습니다.${Backend.shared ? ' 학생들이 바로 응시할 수 있어요.' : ' 이 기기에서 바로 응시할 수 있어요.'}`;
+  });
 });
 $('#testList').addEventListener('click', async e => {
   const load = e.target.closest('[data-load]'), del = e.target.closest('[data-del-test]');
@@ -802,24 +940,56 @@ $('#testList').addEventListener('click', async e => {
   }
   if (del) {
     const t = testById(del.dataset.delTest);
-    if (!t || !(await ask(`'${t.title}' 배정을 이 기기에서 지울까요?`, '삭제'))) return;
-    localTests = localTests.filter(x => x.id !== t.id); saveLocalTests(); renderAssign();
+    if (!t || !(await ask(`'${t.title}' 배정을 지울까요? 이미 제출된 성적은 남습니다.`, '삭제'))) return;
+    busy(del, async () => { await Backend.deleteTest(t.id); await reloadTests(); renderAssign(); });
   }
 });
-$('#copyTests').addEventListener('click', () => copyText(testsJson(), $('#testsMsg'), `시험 ${allTests().length}개를 복사했습니다. data/tests.json 내용을 통째로 이것으로 바꾸세요.`));
+$('#copyTests').addEventListener('click', () => copyText(testsJson(), $('#testsMsg'), `시험 ${tests.length}개를 복사했습니다. data/tests.json 내용을 통째로 이것으로 바꾸세요.`));
 $('#dlTests').addEventListener('click', () => download(testsJson(), 'tests.json'));
 
 /* 성적 (선생님) */
 $('#resTest').addEventListener('change', renderResults);
-$('#view-results').addEventListener('click', e => {
-  const u = e.target.closest('[data-res-user]');
-  if (u) {
-    const hit = Auth.resultsOnThisDevice().find(r => r.user.id === u.dataset.resUser && r.result.testId === $('#resTest').value);
-    if (hit) showReport(hit.result, hit.user, $('#resReport'), 'resReport');
+$('#view-results').addEventListener('click', async e => {
+  const row = e.target.closest('[data-res-row]'), reset = e.target.closest('[data-reset-row]');
+  if (row) { const r = resRows[+row.dataset.resRow]; if (r) showReport(r.result, r.user, $('#resReport'), 'resReport'); return; }
+  if (reset) {
+    const r = resRows[+reset.dataset.resetRow]; if (!r) return;
+    if (!(await ask(`${r.user.name} 학생의 '${r.result.title}' 결과를 지우고 다시 응시하게 할까요? 지운 결과는 되돌릴 수 없습니다.`, '재응시 허용'))) return;
+    busy(reset, async () => { await Backend.resetResult(r.result.testId, uidOf(r.user)); toast('재응시를 허용했습니다.'); await renderResults(); });
     return;
   }
   if (e.target.closest('[data-back]')) { renderResults(); scrollTo(0, 0); return; }
   if (e.target.closest('[data-print]')) { try { window.print(); } catch {} }
+});
+
+/* 학생 관리 (선생님) */
+$('#stuClass').addEventListener('change', renderStudents);
+$('#stuForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const rows = parseRosterLines($('#stuInput').value);
+  const bad = rows.filter(r => r.error || !r.name || !r.class);
+  if (!rows.length) { $('#stuMsg').textContent = '명단을 입력하세요.'; return; }
+  if (bad.length) { $('#stuMsg').textContent = `${bad.map(b => b.line).join(', ')}번째 줄을 확인하세요. 한 줄에 "분반, 이름" 형식입니다.`; return; }
+  busy(e.submitter, async () => {
+    people = await Backend.listUsers();   // 번호가 겹치지 않게 최신 목록으로
+    const key = (n, c) => `${n}\u0000${c}`, have = new Set(students().map(u => key(u.name, u.class)));
+    const dup = [], fresh = [];
+    for (const r of rows) { if (have.has(key(r.name, r.class))) dup.push(r); else { have.add(key(r.name, r.class)); fresh.push(r); } }
+    const ids = nextLoginIds(fresh.length);
+    const list = fresh.map((r, i) => ({ loginId: ids[i], password: randomPw(), name: r.name, class: r.class }));
+    const done = list.length ? await Backend.createStudents(list) : [];
+    const ok = done.filter(d => d.ok), fail = done.filter(d => !d.ok);
+    newAccounts = [...ok, ...newAccounts];
+    people = await Backend.listUsers();
+    $('#stuInput').value = fail.map(f => `${f.class}, ${f.name}`).join('\n');
+    $('#stuMsg').textContent = `${ok.length}명 만들었습니다.${dup.length ? ` 이미 있는 학생 ${dup.length}명은 건너뜀: ${dup.map(d => `${d.name}(${d.class})`).join(', ')}.` : ''}${fail.length ? ` 실패 ${fail.length}명: ${fail.map(f => `${f.name}(${f.error})`).join(', ')}` : ''}`;
+    renderStudents();
+  });
+});
+$('#printAccounts').addEventListener('click', () => {
+  document.body.classList.add('print-accounts');
+  try { window.print(); } catch {}
+  setTimeout(() => document.body.classList.remove('print-accounts'), 500);
 });
 
 /* 문제 등록 (선생님) */
@@ -844,22 +1014,19 @@ $('#copyJson').addEventListener('click', () => copyText(exportJson(), $('#copyMs
 $('#dlJson').addEventListener('click', () => download(exportJson(), 'my-questions.json'));
 
 addEventListener('hashchange', route);
-// 다른 탭에서 시험이 배정되면 반영
-addEventListener('storage', e => { if (e.key === LOCAL_TESTS) { localTests = sanitizeTests(Auth.local.get(LOCAL_TESTS, []), '이 기기'); if (user && !exam) { refreshBadges(); route(); } } });
 
 /* =========================================================
-   시작: 문제 · 계정 · 시험을 함께 불러옴
+   시작: 문제 파일 + 저장소 준비 → 로그인 상태 복원
    ========================================================= */
-const getJson = url => fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
-Promise.allSettled([getJson('data/questions.json'), getJson('data/users.json'), getJson('data/tests.json')]).then(([qs, us, ts]) => {
-  if (qs.status === 'fulfilled') base = sanitize(qs.value, 'questions.json');
-  else { loadError = true; console.error('[문제은행] 문제 파일을 불러오지 못했습니다', qs.reason); }
-  if (us.status === 'fulfilled') Auth.setUsers(us.value);
-  else console.error('[문제은행] 계정 파일을 불러오지 못했습니다', us.reason);
-  if (ts.status === 'fulfilled') baseTests = sanitizeTests(ts.value, 'tests.json');
-  else console.warn('[문제은행] 시험 파일이 없거나 읽지 못했습니다 (배정 시험 없이 진행)', ts.reason);
-  const s = Auth.current();
-  if (s) enter(s);
-  else showLogin(us.status === 'fulfilled' ? '' : '계정 정보를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.');
-});
+(async () => {
+  const qs = fetch('data/questions.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+  const [q, b] = await Promise.allSettled([qs, Backend.init()]);
+  if (q.status === 'fulfilled') base = sanitize(q.value, 'questions.json');
+  else { loadError = true; console.error('[문제은행] 문제 파일을 불러오지 못했습니다', q.reason); }
+  if (Backend.configError) { showLogin(`설정 오류: ${Backend.configError}`); return; }
+  if (b.status !== 'fulfilled') { showLogin(b.reason?.message || '초기화에 실패했습니다.'); return; }
+  let s = null;
+  try { s = await Backend.restore(); } catch (e) { showLogin(e.message); return; }
+  if (s) await enter(s); else showLogin();
+})();
 }

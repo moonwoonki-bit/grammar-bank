@@ -22,9 +22,10 @@
       <a href="#notes" data-view="notes" data-for="student">오답노트<span id="noteCount" class="pill"></span></a>
       <a href="#assign" data-view="assign" data-for="teacher">시험 출제<span id="cartCount" class="pill blue"></span></a>
       <a href="#results" data-view="results" data-for="teacher">성적</a>
+      <a href="#students" data-view="students" data-for="teacher">학생 관리</a>
       <a href="#admin" data-view="admin" data-for="teacher">문제 등록</a>
     </nav>
-    <div class="user"><span id="userName"></span><button id="logout" type="button" class="btn line sm">로그아웃</button></div>
+    <div class="user"><span id="userName"></span><button id="pwBtn" type="button" class="btn line sm" hidden>비밀번호 변경</button><button id="logout" type="button" class="btn line sm">로그아웃</button></div>
   </div>
 </header>
 
@@ -100,7 +101,7 @@
   <!-- 선생님: 시험 출제 -->
   <section id="view-assign" class="view" hidden>
     <div class="page-head no-print">
-      <div><h1>시험 출제</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고, 반을 골라 한 번에 배정합니다.</p></div>
+      <div><h1>시험 출제</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고, 분반을 골라 한 번에 배정합니다.</p></div>
       <div class="actions">
         <label class="check"><input id="showKey" type="checkbox"> 정답·해설 포함</label>
         <button id="printBtn" class="btn line" type="button">인쇄 / PDF</button>
@@ -117,7 +118,7 @@
       </div>
       <aside class="no-print side-col">
         <form id="assignForm" class="card form">
-          <h2>반에 배정하기</h2>
+          <h2>분반에 배정하기</h2>
           <div id="classBoxes" class="boxes"></div>
           <button type="submit" class="btn">이 시험지 배정</button>
           <p id="assignMsg" class="muted" role="status"></p>
@@ -125,7 +126,7 @@
         <div class="card">
           <div class="col-head"><h2>배정한 시험</h2></div>
           <ol id="testList" class="list wide"></ol>
-          <details class="howto">
+          <details class="howto" id="howto">
             <summary>학생 개인 폰에도 보이게 하려면</summary>
             <p>방금 배정한 시험은 <b>이 기기</b>에서 바로 보입니다(학원 공용 PC라면 학생들이 바로 응시 가능). 학생 각자의 폰에도 보이게 하려면 아래 버튼으로 복사한 내용을 저장소의 <code>data/tests.json</code>에 붙여 넣고 저장하세요.</p>
             <div class="actions"><button id="copyTests" type="button" class="btn line sm">시험 목록 JSON 복사</button><button id="dlTests" type="button" class="btn line sm">내려받기</button></div>
@@ -140,7 +141,7 @@
   <section id="view-results" class="view" hidden>
     <div id="resHome">
       <div class="page-head"><div><h1>성적</h1>
-        <p class="muted">이 기기에서 응시한 학생들의 결과입니다. 학생이 각자 폰으로 응시한 결과는 학생의 성적표 화면(인쇄/PDF)으로 받아 주세요.</p></div>
+        <p class="muted" id="resNote"></p></div>
         <select id="resTest" aria-label="시험 선택"></select></div>
       <div id="resStats" class="stats"></div>
       <div class="res-grid">
@@ -149,6 +150,32 @@
       </div>
     </div>
     <div id="resReport" hidden></div>
+  </section>
+
+  <!-- 선생님: 학생 관리 -->
+  <section id="view-students" class="view" hidden>
+    <div class="page-head"><div><h1>학생 관리</h1>
+      <p class="muted" id="stuNote">아이디는 enpeak001부터 차례로 붙고, 비밀번호는 무작위 6자리로 만들어집니다.</p></div>
+      <div class="actions"><select id="stuClass" aria-label="분반"></select></div></div>
+    <div class="assign">
+      <div class="card"><h2>학생 목록 <span class="muted" id="stuCount"></span></h2>
+        <div class="scroll"><table id="stuTable" class="tbl stack"></table></div></div>
+      <aside class="side-col">
+        <form id="stuForm" class="card form">
+          <h2>학생 추가</h2>
+          <label>명단 <span class="muted">(한 줄에 한 명: 분반, 이름)</span>
+            <textarea id="stuInput" rows="6" placeholder="A반, 김민준&#10;A반, 이서연&#10;B반, 박지호"></textarea></label>
+          <button type="submit" class="btn">계정 만들기</button>
+          <p id="stuMsg" class="muted" role="status"></p>
+        </form>
+        <div class="card" id="newAccounts" hidden>
+          <div class="col-head"><h2>새로 만든 계정</h2><button type="button" class="btn line sm" id="printAccounts">계정표 인쇄</button></div>
+          <p class="fail">비밀번호는 지금만 보입니다. 인쇄하거나 적어 두세요.</p>
+          <div class="scroll"><table id="newTable" class="tbl"></table></div>
+        </div>
+      </aside>
+    </div>
+    <div id="accountSheet" class="account-sheet"></div>
   </section>
 
   <!-- 선생님: 문제 등록 -->
@@ -187,6 +214,19 @@
   </section>
 </main>
 
+<div id="pwDialog" class="dialog" hidden>
+  <form id="pwForm" class="card dialog-box form" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+    <h2 id="pwTitle">비밀번호 변경</h2>
+    <label>현재 비밀번호<input id="pwOld" type="password" autocomplete="current-password" required></label>
+    <label>새 비밀번호 <span class="muted">(6자 이상)</span><input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label>새 비밀번호 확인<input id="pwNew2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <p id="pwMsg" class="fail" role="alert"></p>
+    <div class="actions"><button type="submit" class="btn">변경</button><button type="button" class="btn line" id="pwCancel">취소</button></div>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
 <div id="dialog" class="dialog" hidden>
   <div class="card dialog-box" role="dialog" aria-modal="true" aria-labelledby="dlgMsg">
     <p id="dlgMsg"></p>
@@ -201,8 +241,10 @@
   </div>
 </footer>
 
+<script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/grader.js"></script>
+<script src="js/backend.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

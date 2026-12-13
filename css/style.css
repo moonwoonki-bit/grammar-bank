@@ -1,4 +1,5 @@
 /* 브랜드 색은 --brand 하나만 바꾸면 전체에 반영됩니다 */
+[hidden]{display:none!important}
 :root{color-scheme:light dark;
   --brand:#1f4fe0;--brand-d:#163bb0;--brand-soft:light-dark(#eaf0ff,#1c2647);
   --bg:light-dark(#f4f6fb,#0f1320);--card:light-dark(#ffffff,#171c2c);--ink:light-dark(#151a26,#e8ebf3);
@@ -283,5 +284,22 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   main{padding:0;max-width:none}
   .sheet{border:0;padding:0;box-shadow:none}
   body{background:#fff;color:#000}
+}
+
+/* 알림 · 학생 관리 · 계정표 */
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;max-width:min(92vw,520px);padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--card);font-weight:600;box-shadow:0 8px 30px rgb(0 0 0/.25)}
+.toast.bad{background:var(--bad);color:#fff}
+.user .btn{min-height:34px;padding:0 12px;font-size:13px}
+.stu-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+.stu-grid textarea{min-height:180px;font-family:inherit}
+#newTable b{font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.account-sheet{display:none}
+@media(max-width:900px){.stu-grid{grid-template-columns:1fr}}
+@media print{
+  body.print-accounts>*:not(main),body.print-accounts main>*:not(#view-students),body.print-accounts #view-students>*:not(#accountSheet){display:none!important}
+  body.print-accounts .account-sheet{display:grid;grid-template-columns:repeat(2,1fr);gap:0}
+  .account-sheet .acc{border:1px dashed #888;padding:14px 16px;break-inside:avoid;font-size:14px}
+  .account-sheet dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0}
+  .account-sheet dt{color:#555}.account-sheet dd{margin:0;font-weight:700;font-size:16px;letter-spacing:.04em}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
