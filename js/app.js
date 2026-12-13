@@ -394,11 +394,16 @@ function greetText(h = new Date().getHours()) {
   return h >= 5 && h < 11 ? '좋은 아침이에요.' : h >= 11 && h < 18 ? '오늘도 반가워요.' : h >= 18 && h < 22 ? '좋은 저녁이에요.' : '늦은 시간까지 수고 많아요.';
 }
 // 로그인 화면 왼쪽: 인사는 접속 시각, 응원 한 줄은 날짜마다 돌아감
-const CHEERS = ['오늘 다섯 문항이면 충분해요.', '한 번 틀린 문장은 다음에 맞히면 돼요.', '시험장에서 손이 먼저 기억하도록.', '쓰는 만큼 문장이 늘어요.', '어제보다 한 문장 더.'];
+// 오늘의 한마디: 요일 인사 + (학습 효과·응원을 섞어) 날짜마다 한 줄, 같은 날엔 같은 문구
+const DAY_HELLO = ['다음 주 범위, 미리 한 번.', '한 주의 첫 문장, 오늘 시작해요.', '어제 푼 문제, 오늘 한 번 더.', '한 주의 가운데, 절반은 왔어요.', '조금만 더 하면 주말이에요.', '이번 주 오답, 주말 전에 정리해요.', '주말엔 틀린 문제만 다시.'];
+const DAY_LINES = ['직접 써 본 문장은 눈으로 읽은 문장보다 오래 남아요.', '오늘 다섯 문항이면 충분해요.', '틀린 직후 바로 고치면 같은 실수가 줄어요.', '한 번 틀린 문장은 다음에 맞히면 돼요.',
+  '며칠 뒤 다시 풀면 기억이 더 단단해져요.', '시험장에서 손이 먼저 기억하도록.', '짧게 자주 푸는 게 몰아서 푸는 것보다 오래가요.', '쓰는 만큼 문장이 늘어요.', '어제보다 한 문장 더.'];
 function renderLoginBrand() {
   const d = new Date(), day = Math.floor((d - d.getTimezoneOffset() * 60000) / 864e5);
   $('#loginHello').textContent = greetText(d.getHours());
-  $('#loginCheer').textContent = CHEERS[day % CHEERS.length];
+  $('#ltDate').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+  $('#ltDay').textContent = DAY_HELLO[d.getDay()];
+  $('#ltLine').textContent = DAY_LINES[day % DAY_LINES.length];
 }
 renderLoginBrand();
 // 이어서 풀기: 마지막으로 푼 문제와 같은 문법 항목에서 아직 안 푼(또는 틀린) 다음 문제, 없으면 은행 순서대로
