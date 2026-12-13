@@ -987,3 +987,4 @@ body.hw-on #view-bank .st-side{display:none!important}
   body[data-role=student] .st-home .board-tabs{border-bottom:1px solid var(--line)}
 }
 #view-bank .filters{grid-template-columns:minmax(0,1fr);display:grid}
+.pass-y{color:var(--ok)}.pass-n{color:var(--bad);font-weight:600}

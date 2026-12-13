@@ -1388,14 +1388,14 @@ async function renderResults() {
   const taken = new Set(resRows.map(r => uidOf(r.user)));
   const missing = students().filter(u => inList(u, t.classes) && !taken.has(uidOf(u)));
   const passed = resRows.filter(r => pct(r.result.score, r.result.max) >= PASS).length, whole = resRows.length + missing.length;
-  $('#resPass').innerHTML = whole ? `<b>${whole}명</b> 중 <b>${passed}명</b>이 통과했어요 <span class="muted">(정답률 ${PASS}% 이상${missing.length ? ` · 미응시 ${missing.length}명` : ''})</span>` : '';
+  $('#resPass').innerHTML = whole ? `<b>${whole}명</b> 중 <b>${passed}명</b>이 통과했어요 <span class="muted">(학생마다 정답률 ${PASS}% 이상이면 통과${missing.length ? ` · 미응시 ${missing.length}명` : ''})</span>` : '';
   const qsT = testQs(t);
   $('#resOX').innerHTML = resRows.length ? `<thead><tr><th>이름</th>${qsT.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>점수</th></tr></thead><tbody>${resRows.map(r => `<tr><td>${esc(r.user.name)}</td>${qsT.map((_, i) => { const s = r.result.items[i]?.status; return `<td class="${s === 'correct' ? 'o' : s === 'review' ? 'r' : 'x'}">${s === 'correct' ? 'O' : s === 'review' ? '△' : 'X'}</td>`; }).join('')}<td><b>${r.result.score}</b></td></tr>`).join('')}</tbody>` : '';
-  $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>제출</th><th></th></tr></thead><tbody>
-    ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td>
+  $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>통과</th><th>제출</th><th></th></tr></thead><tbody>
+    ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td><td>${pct(r.result.score, r.result.max) >= PASS ? '<b class="pass-y">통과</b>' : '<span class="pass-n">미통과</span>'}</td>
       <td>${fmtDate(r.result.at)}</td><td><div class="actions"><button type="button" class="btn line sm" data-res-row="${i}">성적표</button><button type="button" class="btn line sm" data-reset-row="${i}">재응시 허용</button></div></td></tr>`).join('')}
-    ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td class="muted">${Backend.shared ? '' : '이 기기 기준'}</td><td></td></tr>`).join('')}
-    ${resRows.length + missing.length ? '' : '<tr><td colspan="6" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
+    ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td></td><td class="muted">${Backend.shared ? '' : '이 기기 기준'}</td><td></td></tr>`).join('')}
+    ${resRows.length + missing.length ? '' : '<tr><td colspan="7" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
 
   const ps = testQs(t).map((q, i) => pct(resRows.filter(r => r.result.items[i]?.status === 'correct').length, resRows.length));
   const low3 = new Set(ps.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]));
