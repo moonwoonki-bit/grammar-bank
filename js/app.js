@@ -2076,37 +2076,51 @@ async function openAnalysis(uid, days = anaDays) {
   const d = Analysis.build({ results, attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, from, to });
   const fmt = t => { const x = new Date(t); return `${x.getFullYear()}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getDate()).padStart(2, '0')}`; };
   const kpi = d.kpi, n = v => v == null ? '–' : v;
+  // A4 한 장: 시험은 최근 14회, 문법 항목은 24개까지(우수·보완 항목은 항상 포함, 나머지는 많이 푼 순)
+  const T_MAX = 14, P_MAX = 24;
+  const tShow = d.tests.slice(-T_MAX), tHid = d.tests.length - tShow.length;
+  let pShow = d.topics;
+  if (pShow.length > P_MAX) {
+    const must = pShow.filter(t => t.mark), rest = pShow.filter(t => !t.mark).sort((x, y) => y.n - x.n);
+    const keep = new Set([...must, ...rest].slice(0, P_MAX));
+    pShow = d.topics.filter(t => keep.has(t));
+  }
+  const pHid = d.topics.length - pShow.length;
+  const acc = d.topics.length ? Math.round(d.topics.reduce((a, t) => a + t.c, 0) / Math.max(1, kpi.solved) * 100) : null;
+  const names = xs => xs.map(t => `${esc(t.topic)} <small>${t.p}%</small>`).join(', ');
   box.innerHTML = `<div class="ana-tools no-print">
       <button type="button" class="btn line sm" id="anaClose">← 학생 목록</button>
       <div class="seg" role="group" aria-label="기간">${[[30, '최근 1개월'], [90, '최근 3개월'], [0, '전체']].map(([v, l]) => `<button type="button" class="${v === days ? 'on' : ''}" data-ana-days="${v}">${l}</button>`).join('')}</div>
       <button type="button" class="btn sm" id="anaPrint">인쇄 / PDF</button></div>
-    <article class="ana card">
+    <article class="ana">
       <header class="ana-head">
-        <div><img src="img/logo.png" alt="엔픽영어" class="ana-logo"><h1>개인 학습 분석표</h1><p>고등 영어 · 문법 서술형</p></div>
-        <table class="ana-sign"><tr><th rowspan="2">확인</th><th>선생님</th><th>학부모</th><th>원장</th></tr><tr><td></td><td></td><td></td></tr></table>
+        <div class="ana-title"><img src="img/logo.png" alt="엔픽영어" class="ana-logo"><div><h1>개인 학습 분석표</h1><p>고등 영어 · 문법 서술형</p></div></div>
+        <dl class="ana-info"><dt>학생</dt><dd><b>${esc(u.name)}</b></dd><dt>분반</dt><dd>${esc(u.class || '-')}</dd><dt>기간</dt><dd>${days ? fmt(from).slice(2) : '처음'} ~ ${fmt(to).slice(2)}</dd><dt>출력</dt><dd>${fmt(to).slice(2)}</dd></dl>
+        <table class="ana-sign"><tr><th>선생님</th><th>학부모</th><th>원장</th></tr><tr><td></td><td></td><td></td></tr></table>
       </header>
-      <table class="ana-info"><tr><th>학원</th><td>엔픽영어</td><th>분반</th><td>${esc(u.class || '-')}</td><th>학생</th><td>${esc(u.name)}</td></tr>
-        <tr><th>기간</th><td colspan="3">${days ? fmt(from) : '처음'} ~ ${fmt(to)}</td><th>출력일</th><td>${fmt(to)}</td></tr></table>
       <div class="ana-kpi">
         <div><span>시험</span><b>${kpi.tests}<small>회</small></b></div>
         <div><span>평균 점수</span><b>${n(kpi.avg)}<small>${kpi.avg != null ? '점' : ''}</small></b></div>
         <div><span>최고 · 최저</span><b>${n(kpi.best)}<small> / ${n(kpi.worst)}</small></b></div>
+        <div><span>푼 문제 · 정답률</span><b>${kpi.solved}<small>문항 · ${n(acc)}${acc != null ? '%' : ''}</small></b></div>
         <div><span>오답 클리닉</span><b>${kpi.retests}<small>회</small></b></div>
-        <div><span>푼 문제</span><b>${kpi.solved}<small>문항</small></b></div>
       </div>
-      <h2 class="ana-h"><span>1</span>시험별 성취도</h2>
-      <div class="ana-scroll"><table class="ana-tbl"><thead><tr><th>No</th><th class="l">시험명</th><th>점수</th><th class="w">정답률</th><th class="lvc">하</th><th class="lvc">중</th><th class="lvc">상</th><th>응시일</th></tr></thead><tbody>
-        ${d.tests.map((t, i) => `<tr${t.retest ? ' class="rt"' : ''}><td>${i + 1}</td><td class="l">${t.retest ? '<span class="tag">클리닉</span> ' : ''}${esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="w">${anaBar(t.p)}<em>${t.p}%</em></td>${t.band.map(b => `<td class="lvc">${b.t ? `${b.c}/${b.t}` : '–'}</td>`).join('')}<td>${fmt(t.at).slice(2)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">이 기간에 본 시험이 없습니다.</td></tr>'}
-      </tbody></table></div>
-      <p class="ana-note">난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능 수준. 클리닉은 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험입니다.</p>
-      <h2 class="ana-h"><span>2</span>문법 항목별 성취도</h2>
-      <div class="ana-legend"><span class="strong">우수 (80% 이상)</span><span class="weak">보완 필요 (60% 미만)</span><span class="cls">반 평균</span></div>
-      <table class="ana-tbl ana-topics"><thead><tr><th class="l">문법 항목</th><th>푼 문제</th><th class="w">정답률</th><th>반 평균</th></tr></thead><tbody>
-        ${d.topics.map(t => `<tr><td class="l">${t.mark === 'weak' ? '<b class="wk">보완</b> ' : t.mark === 'strong' ? '<b class="st">우수</b> ' : ''}${esc(t.topic)}</td><td>${t.n}</td><td class="w">${anaBar(t.p, t.cls, t.mark)}<em>${t.p}%</em></td><td>${t.cls == null ? '–' : t.cls + '%'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">이 기간에 푼 문제가 없습니다.</td></tr>'}
-      </tbody></table>
-      <h2 class="ana-h"><span>3</span>선생님 의견</h2>
-      <div class="ana-comment"><p>${esc(Analysis.comment(d, u.name))}</p><div class="ana-lines"></div></div>
-      <footer class="ana-foot">엔픽영어 EN·PEAK · 문법 서술형 문제은행</footer>
+      <div class="ana-sum">
+        <div class="st"><b>강점</b>${d.strong.length ? names(d.strong) : '<span class="muted">아직 없음 (항목당 3문제 이상, 80% 이상)</span>'}</div>
+        <div class="wk"><b>보완</b>${d.weak.length ? names(d.weak) : '<span class="muted">60% 미만 항목 없음</span>'}</div>
+      </div>
+      <div class="ana-cols">
+        <section><h2 class="ana-h"><span>1</span>시험별 성취도${tHid ? ` <small>최근 ${T_MAX}회 · 이전 ${tHid}회 생략</small>` : ''}</h2>
+          <table class="ana-tbl"><thead><tr><th class="l">시험</th><th>점수</th><th class="w">정답률</th><th title="난이도 하·중·상별 맞은 수">하·중·상</th><th>날짜</th></tr></thead><tbody>
+          ${tShow.map(t => `<tr${t.retest ? ' class="rt"' : ''}><td class="l t">${t.retest ? `<i class="ct">클리닉</i>${esc((t.title.match(/^재시험 (\d+)차/) || [])[1] ? `${t.title.match(/^재시험 (\d+)차/)[1]}차 재시험` : t.title)}` : esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="w">${anaBar(t.p)}<em>${t.p}</em></td><td class="lv3">${t.band.map(b => b.t ? `${b.c}/${b.t}` : '–').join(' · ')}</td><td>${fmt(t.at).slice(5)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이 기간에 본 시험이 없습니다.</td></tr>'}
+          </tbody></table></section>
+        <section><h2 class="ana-h"><span>2</span>문법 항목별 성취도${pHid ? ` <small>외 ${pHid}개 항목</small>` : ''}</h2>
+          <table class="ana-tbl"><thead><tr><th class="l">문법 항목</th><th>문항</th><th class="w">정답률 <i class="lg">┃반 평균</i></th></tr></thead><tbody>
+          ${pShow.map(t => `<tr><td class="l t">${t.mark === 'weak' ? '<b class="wk">보완</b>' : t.mark === 'strong' ? '<b class="st">우수</b>' : ''}${esc(t.topic)}</td><td>${t.n}</td><td class="w">${anaBar(t.p, t.cls, t.mark)}<em>${t.p}</em></td></tr>`).join('') || '<tr><td colspan="3" class="muted">이 기간에 푼 문제가 없습니다.</td></tr>'}
+          </tbody></table></section>
+      </div>
+      <section class="ana-comment"><h2 class="ana-h"><span>3</span>선생님 의견</h2><p>${esc(Analysis.comment(d, u.name))}</p><div class="ana-lines"></div></section>
+      <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 우수 80% 이상 · 보완 60% 미만.</span><span>엔픽영어 EN·PEAK</span></footer>
     </article>`;
 }
 function closeAnalysis() { anaUid = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
