@@ -665,3 +665,13 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
 .pager button.on{background:var(--navy);border-color:var(--navy);color:#fff}
 .pager button:disabled{opacity:.35;cursor:default}
 .pager .gap{color:var(--mut);padding:0 2px}
+/* 재시험 안내 */
+.retest-box{display:flex;gap:16px;align-items:center;justify-content:space-between;margin:0 0 18px;padding:16px 18px;border-radius:14px;background:#fff6e5;border:1px solid #f5d48a}
+.retest-box p{margin:4px 0 0;color:#5c4a1e;font-size:14.5px}
+.retest-box .btn{flex:none}
+.retest-box .btn:disabled{opacity:.55}
+.test-card.retest{border-color:#f5d48a;background:linear-gradient(#fffaf0,#fff)}
+.wrong-list .studied{margin-top:10px}
+@media(max-width:640px){.retest-box{flex-direction:column;align-items:stretch}}
+.tag.hot{background:#fdeeee;color:#b4232f}
+#stuTable b.low{color:#b4232f}#stuTable b.hi{color:#0b6e66}

@@ -215,6 +215,32 @@ function similarTo(q) {
   return pick(pool.filter(x => x.topic === q.topic)) || pick(pool.filter(x => x.type === q.type));
 }
 
+/* 재시험: 정답률 RETEST_CUT% 이하면 틀린 문제 해설을 확인한 뒤 같은 문법의 다른 문제로 다시 시험
+   (기록은 drafts._retests에 함께 저장 — 서버 규칙 변경 없이) */
+const RETEST_CUT = 80, RETEST_MAX = 3;
+const retests = () => (Array.isArray(drafts._retests) ? drafts._retests : (drafts._retests = []));
+const retestFor = resId => retests().find(r => r.from === resId);
+function makeRetest(res, prev) {
+  const round = (prev?.round || 0) + 1;
+  if (round > RETEST_MAX || pct(res.score, res.max) > RETEST_CUT) return null;
+  const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [];
+  res.items.forEach((it, i) => {
+    if (it.status === 'correct') return;
+    const q = byId(res.questionIds[i]); if (!q) return;
+    wrong.push(i);
+    const pool = all().filter(x => x.topic === q.topic && !used.has(x.id));
+    if (!pool.length) return;
+    const rank = x => (x.type === q.type ? 0 : 2) + (attempts[x.id]?.status === 'correct' ? 1 : 0);
+    const best = Math.min(...pool.map(rank)), c = pool.filter(x => rank(x) === best);
+    const pick = c[Math.floor(Math.random() * c.length)];
+    qs.push(pick.id); used.add(pick.id);
+  });
+  if (!qs.length) return null;
+  const base = prev?.baseTitle || res.title;
+  return { id: `retest-${Date.now().toString(36)}`, retest: true, round, from: res.testId, baseTitle: base,
+    title: `재시험 ${round}차 · ${base}`, classes: [], questions: qs, chain: [...used], wrong, studied: [], created: today() };
+}
+
 function recordAttempt(q, r) {
   attempts[q.id] = { status: r.status, score: r.score, max: r.max, at: Date.now(), tries: (attempts[q.id]?.tries || 0) + 1 };
   const k = dayKey(Date.now()); studyLog[k] = (studyLog[k] || 0) + 1;
@@ -712,7 +738,14 @@ function renderExamHome(sync = true) {
   exam = null; examPanel('examHome');
   if (sync) syncExams();
   const mine = myTests();
-  $('#assignedList').innerHTML = mine.length ? mine.map(t => {
+  const rts = retests().map(rt => { const left = rt.wrong.filter(i => !rt.studied.includes(i)).length;
+    return `<div class="test-card card retest">
+      <div class="tags"><span class="tag hot">재시험</span><span class="tag">${esc(rt.created)}</span></div>
+      <h3>${esc(rt.title)}</h3>
+      <p class="muted">${rt.questions.length}문항 · ${left ? `틀린 문제 해설 ${left}개를 먼저 확인하세요` : '해설 확인 완료'}</p>
+      ${left ? `<button type="button" class="btn line" data-report="${esc(rt.from)}">해설 확인하러 가기</button>` : `<button type="button" class="btn" data-take="${esc(rt.id)}">${drafts[rt.id] ? '이어 풀기' : '재시험 보기'}</button>`}
+    </div>`; }).join('');
+  $('#assignedList').innerHTML = rts + (mine.length ? mine.map(t => {
     const qs = testQs(t), res = results[t.id] && regrade(results[t.id]), draft = drafts[t.id];
     const total = qs.reduce((s, q) => s + q.points, 0);
     return `<div class="test-card card${res ? ' done' : ''}">
@@ -723,7 +756,7 @@ function renderExamHome(sync = true) {
         <button type="button" class="btn line" data-report="${esc(t.id)}">성적표 보기</button>`
         : `<button type="button" class="btn" data-take="${esc(t.id)}" ${qs.length ? '' : 'disabled'}>${draft ? '이어 풀기' : '응시하기'}</button>`}
     </div>`;
-  }).join('') : `<div class="empty">${user.class ? `${esc(user.class)}에 배정된 시험이 아직 없습니다.` : '분반이 지정되지 않은 계정입니다. 선생님께 문의하세요.'}</div>`;
+  }).join('') : (rts ? '' : `<div class="empty">${user.class ? `${esc(user.class)}에 배정된 시험이 아직 없습니다.` : '분반이 지정되지 않은 계정입니다. 선생님께 문의하세요.'}</div>`));
 
   const n = cart.filter(byId).length;
   $('#selfBox').innerHTML = `<div><b>문제 풀기에서 담은 문제 ${n}개</b>
@@ -736,7 +769,7 @@ function renderExamHome(sync = true) {
 
   const past = Object.values(results).map(regrade).sort((a, b) => b.at - a.at);
   $('#pastList').innerHTML = past.length ? past.map(r => `<li class="item" data-report="${esc(r.testId)}" tabindex="0">
-      <div class="tags">${r.self ? '<span class="tag">내 시험지</span>' : '<span class="tag t">배정 시험</span>'}<span class="tag">${fmtDate(r.at)}</span></div>
+      <div class="tags">${String(r.testId).startsWith('retest-') ? '<span class="tag hot">재시험</span>' : r.self ? '<span class="tag">내 시험지</span>' : '<span class="tag t">배정 시험</span>'}<span class="tag">${fmtDate(r.at)}</span></div>
       <div class="side"><b class="big-score">${r.score}<small> / ${r.max}</small></b></div>
       <div class="txt">${esc(r.title)}</div></li>`).join('') : '<li class="empty">아직 본 시험이 없습니다.</li>';
 }
@@ -794,9 +827,9 @@ async function submitExam(btn) {
   const msg = left ? `답하지 않은 문항이 ${left}개 있어요. 그래도 제출할까요? 제출하면 고칠 수 없습니다.` : '제출하면 답을 고칠 수 없습니다. 제출할까요?';
   if (!(await ask(msg, '제출하기'))) return;
   const { test } = exam, qs = testQs(test);
-  const isSelf = test.id === 'self';
+  const isSelf = test.id === 'self', rt = test.retest ? test : null;
   const res = regrade({
-    testId: isSelf ? `self-${Date.now().toString(36)}` : test.id, title: test.title, self: isSelf,
+    testId: isSelf ? `self-${Date.now().toString(36)}` : test.id, title: test.title, self: isSelf || !!rt,
     questionIds: qs.map(q => q.id), answers: exam.answers, at: Date.now()
   });
   await busy(btn, async () => {
@@ -809,6 +842,8 @@ async function submitExam(btn) {
     qs.forEach((q, qi) => recordAttempt(q, Grader.gradeQuestion(q, exam.answers[qi])));
     results[res.testId] = res;
     delete drafts[test.id]; if (isSelf) { selfTest = null; saveSelfTest(); }
+    if (rt) drafts._retests = retests().filter(r => r.id !== rt.id);
+    if (!isSelf) { const nx = makeRetest(res, rt); if (nx) retests().push(nx); }
     saveDrafts(); saveAttempts();
     exam = null; refreshBadges();
     showReport(res, user, $('#examReport'), 'examReport');
@@ -828,6 +863,13 @@ function reportHTML(res, who, teacherView) {
   const topics = Object.entries(by).map(([t, v]) => ({ t, s: v.s, m: v.m, p: pct(v.s, v.m) })).sort((a, b) => a.p - b.p);
   const weak = topics.filter(x => x.p < 70).slice(0, 3);
   const wrongIdx = res.items.map((it, i) => (it.status !== 'correct' ? i : -1)).filter(i => i >= 0);
+  const rt = !teacherView && retestFor(res.testId);
+  const left = rt ? rt.wrong.filter(i => !rt.studied.includes(i)).length : 0;
+  const retestBox = rt ? `<div class="retest-box no-print" id="retestBox">
+      <div><b>정답률 ${p}% · 재시험 대상이에요</b>
+        <p>${RETEST_CUT}% 이하라 <b>같은 문법의 다른 문제 ${rt.questions.length}개</b>로 재시험을 봅니다. 아래 <b>틀린 문제 해설</b>을 읽고 문제마다 <b>[해설 확인]</b>을 눌러 주세요.</p></div>
+      <button type="button" class="btn" data-take="${esc(rt.id)}" ${left ? 'disabled' : ''}>${left ? `해설 ${left}개 더 확인하면 재시험` : '재시험 보기'}</button>
+    </div>` : '';
 
   return `<article class="report card">
     <header class="report-head">
@@ -835,6 +877,7 @@ function reportHTML(res, who, teacherView) {
         <p>${who?.class ? `${esc(who.class)} ` : ''}${esc(who?.name || '')} · ${fmtDate(res.at)} 제출</p></div>
       <div class="report-score"><b>${res.score}</b><span>/ ${res.max}점</span></div>
     </header>
+    ${retestBox}
     <div class="report-sum">
       <div class="stat hl">정답률<b>${p}%</b></div>
       <div class="stat">맞은 문항<b>${correct} / ${res.items.length}</b></div>
@@ -869,13 +912,16 @@ function reportHTML(res, who, teacherView) {
           <p class="prompt">${esc(q.prompt)}</p>${qBody(q)}
           ${fieldResults(q, arr(res.answers[i]), r)}
           ${q.explanation ? `<div class="expl strong"><b>해설</b><p>${esc(q.explanation)}</p></div>` : ''}
+          ${rt && rt.wrong.includes(i) ? `<button type="button" class="btn ${rt.studied.includes(i) ? 'line ' : ''}sm no-print studied" data-studied="${i}" ${rt.studied.includes(i) ? 'disabled' : ''}>${rt.studied.includes(i) ? '✓ 확인함' : '해설 확인'}</button>` : ''}
         </li>`;
       }).join('')}</ol></section>` : ''}
   </article>`;
 }
 
+let shownRes = null;   // 학생 화면에 떠 있는 성적표 (재시험 해설 확인용)
 function showReport(res, who, el, panel) {
   const teacherView = panel === 'resReport';
+  if (!teacherView) shownRes = res;
   el.innerHTML = `<div class="actions no-print report-actions">
       <button type="button" class="btn line" data-back="${panel}">← ${teacherView ? '성적 목록' : '시험 목록'}</button>
       <button type="button" class="btn line" data-print>인쇄 / PDF 저장</button></div>
@@ -967,7 +1013,9 @@ async function renderResults() {
 /* =========================================================
    학생 관리 (선생님)
    ========================================================= */
+const stuStat = {};   // 학생별 푼 문제·정답률 (학생 관리 화면을 열 때 한 번 불러옴)
 function renderStudents() {
+  if (Date.now() - (renderStudents.t || 0) > 60000) { Object.keys(stuStat).forEach(k => delete stuStat[k]); renderStudents.t = Date.now(); }   // 1분 지나면 새로 불러옴
   $('#stuNote').textContent = Backend.mode === 'firebase'
     ? '아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다. 학생은 로그인 후 비밀번호를 바꿀 수 있어요.'
     : '로컬 모드에서는 화면에서 계정을 만들 수 없습니다. 명단을 tools/roster.js로 넣거나 서버 모드로 바꾸세요.';
@@ -977,8 +1025,20 @@ function renderStudents() {
   $('#stuClass').value = classes.includes(cur) ? cur : '';
   const list = students().filter(u => !$('#stuClass').value || u.class === $('#stuClass').value);
   $('#stuCount').textContent = `${list.length}명`;
-  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th></tr></thead><tbody>
-    ${list.map(u => `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">학생이 없습니다.</td></tr>'}</tbody>`;
+  const cell = u => { const st = stuStat[uidOf(u)]; return st ? [st.n, st.n ? `<b class="${st.p < 60 ? 'low' : st.p >= 80 ? 'hi' : ''}">${st.p}%</b>` : '-'] : ['…', '…']; };
+  $('#stuTable').innerHTML = `<thead><tr><th>아이디</th><th>이름</th><th>분반</th><th>푼 문제</th><th>정답률</th></tr></thead><tbody>
+    ${list.map(u => { const [n, p] = cell(u); return `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">학생이 없습니다.</td></tr>'}</tbody>`;
+  const done = list.map(u => stuStat[uidOf(u)]).filter(st => st && st.n);
+  if (done.length) $('#stuCount').textContent = `${list.length}명 · 평균 정답률 ${Math.round(done.reduce((a, st) => a + st.p, 0) / done.length)}%`;
+  const need = list.filter(u => !stuStat[uidOf(u)]);
+  if (need.length && !renderStudents.loading) {
+    renderStudents.loading = true;
+    Promise.all(need.map(async u => {
+      const a = await Backend.attemptsOf(uidOf(u)).catch(() => ({}));
+      const v = Object.entries(a).filter(([k, x]) => k[0] !== '_' && x && typeof x === 'object');
+      stuStat[uidOf(u)] = { n: v.length, p: pct(v.filter(([, x]) => x.status === 'correct').length, v.length) };
+    })).finally(() => { renderStudents.loading = false; if (!$('#view-students').hidden) renderStudents(); });
+  }
   $('#newAccounts').hidden = !newAccounts.length;
   $('#newTable').innerHTML = `<thead><tr><th>아이디</th><th>비밀번호</th><th>이름</th><th>분반</th></tr></thead><tbody>
     ${newAccounts.map(a => `<tr><td>${esc(a.loginId)}</td><td><b>${esc(a.password)}</b></td><td>${esc(a.name)}</td><td>${esc(a.class)}</td></tr>`).join('')}</tbody>`;
@@ -1275,7 +1335,18 @@ $('#view-exam').addEventListener('click', async e => {
       selfTest = { id: 'self', title: `내 시험지 (${today()})`, classes: [], questions: cart.filter(byId) };
       saveSelfTest(); delete drafts.self; saveDrafts(); startExam(selfTest);
     } else if (id === 'self') { if (selfTest) startExam(selfTest); }
+    else if (id.startsWith('retest-')) {
+      const rt = retests().find(r => r.id === id);
+      if (rt && rt.wrong.every(i => rt.studied.includes(i))) startExam(rt);
+    }
     else { const t = testById(id); if (t && !results[t.id]) startExam(t); }
+    return;
+  }
+  const sd = e.target.closest('[data-studied]');
+  if (sd) {
+    const rt = shownRes && retestFor(shownRes.testId), i = +sd.dataset.studied;
+    if (rt && !rt.studied.includes(i)) { rt.studied.push(i); saveDrafts(); }
+    if (shownRes) { const y = scrollY; showReport(shownRes, user, $('#examReport'), 'examReport'); scrollTo(0, y); }
     return;
   }
   if (rep) { const r = results[rep.dataset.report]; if (r) showReport(r, user, $('#examReport'), 'examReport'); return; }
