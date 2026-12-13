@@ -10,6 +10,8 @@ window.GQ_CONFIG = {
   },
   // 로그인 아이디 enpeak001 → 내부적으로 enpeak001@enpeak.example.com 으로 처리 (메일은 보내지 않음)
   loginDomain: 'enpeak.example.com',
-  idleLogoutMinutes: 30,   // 이 시간 동안 아무 조작이 없으면 자동 로그아웃 (0이면 끔)
+  idleLogoutMinutes: 30,
+  // 상단 수능 D-day. 비워 두면 매년 11월 셋째 목요일로 자동 계산 (교육부 발표와 다르면 날짜를 적으세요)
+  suneungDate: '2027-11-18',   // 이 시간 동안 아무 조작이 없으면 자동 로그아웃 (0이면 끔)
   emulator: null           // 개발용: { auth: 'http://127.0.0.1:9099', firestore: 'http://127.0.0.1:8080' }
 };

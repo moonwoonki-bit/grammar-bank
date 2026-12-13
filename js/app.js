@@ -10,6 +10,16 @@ const LEVELS = { 1: '기본', 2: '중급', 3: '심화' };
 const STATUS = { correct: '정답', wrong: '오답', review: '확인 필요' };
 const LONG = new Set(['arrange', 'condition', 'transform']);
 const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'results', 'students', 'admin'] };
+// 유형 아이콘 (선 아이콘, 글자색을 따라감)
+const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  all: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
+  'error-fix': svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>'),
+  arrange: svg('<rect x="3" y="5" width="7" height="5" rx="1.5"/><rect x="14" y="14" width="7" height="5" rx="1.5"/><path d="M14 7.5h4a2 2 0 0 1 2 2V11M10 16.5H6a2 2 0 0 1-2-2V13"/>'),
+  condition: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 12l3 3 5-6"/>'),
+  transform: svg('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
+  blank: svg('<path d="M4 16h5M15 16h5"/><rect x="10" y="12" width="4" height="6" rx="1" stroke-dasharray="2 2"/><path d="M4 8h16"/>')
+};
 const ALL_VIEWS = ['bank', 'exam', 'notes', 'assign', 'results', 'students', 'admin'];
 
 /* ---------- 공통 ---------- */
@@ -49,6 +59,20 @@ async function busy(btn, fn) {
   try { return await fn(); }
   catch (e) { console.error(e); toast(e.message || '문제가 생겼습니다. 다시 시도해 주세요.', true); }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; } }
+}
+
+/* ---------- 수능 D-day: 설정 날짜가 지났으면 다음 해 11월 셋째 목요일 ---------- */
+function suneungDay(now = new Date()) {
+  const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const third = y => { const d = new Date(y, 10, 1); d.setDate(1 + ((4 - d.getDay() + 7) % 7) + 14); return d; };
+  const cfg = String(window.GQ_CONFIG?.suneungDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let day = cfg ? new Date(+cfg[1], +cfg[2] - 1, +cfg[3]) : null;
+  if (!day || day < today0) { day = third(today0.getFullYear()); if (day < today0) day = third(today0.getFullYear() + 1); }
+  return { label: `${day.getFullYear() + 1} 수능`, days: Math.round((day - today0) / 86400000) };
+}
+function renderDday() {
+  const { label, days } = suneungDay();
+  $('#dday').innerHTML = `${label} <b>${days ? `D-${days}` : 'D-DAY'}</b>`;
 }
 
 /* ---------- 데이터 검사: 잘못된 항목은 건너뛰고 콘솔에 이유를 남김 ---------- */
@@ -189,7 +213,7 @@ function recordAttempt(q, r) {
 function fillFilters() {
   const qs = all();
   $('#typeTabs').innerHTML = [['', '전체'], ...Object.entries(TYPES)].map(([k, v]) =>
-    `<button type="button" class="tab" role="tab" data-type="${k}" aria-selected="${k === typeFilter}">${v}<small>${k ? qs.filter(q => q.type === k).length : qs.length}</small></button>`).join('');
+    `<button type="button" class="tab" role="tab" data-type="${k}" aria-selected="${k === typeFilter}"><span class="ico">${ICONS[k || 'all']}</span><span class="tab-txt">${v}<small>${k ? qs.filter(q => q.type === k).length : qs.length}문항</small></span></button>`).join('');
   const topics = sortKo([...new Set(qs.map(q => q.topic))]);
   const cur = $('#fTopic').value;
   $('#fTopic').innerHTML = '<option value="">문법 항목 전체</option>' + topics.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
@@ -225,7 +249,7 @@ function renderHero() {
   // 인사와 지금 할 일 바로가기
   const cta = [];
   if (isTeacher()) {
-    $('#heroHello').textContent = `${user.name} 선생님, 안녕하세요`;
+    $('#heroHello').textContent = `${/선생님$/.test(user.name) ? user.name : `${user.name} 선생님`}, 안녕하세요`;
     const n = cart.filter(byId).length;
     cta.push(['#assign', n ? `담은 ${n}문항으로 시험 출제` : '시험 출제하기', true], ['#results', '성적 보기'], ['#students', '학생 관리']);
   } else {
@@ -1029,6 +1053,7 @@ addEventListener('hashchange', route);
 /* =========================================================
    시작: 문제 파일 + 저장소 준비 → 로그인 상태 복원
    ========================================================= */
+renderDday();
 (async () => {
   const qs = fetch('data/questions.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
   const [q, b] = await Promise.allSettled([qs, Backend.init()]);
