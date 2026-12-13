@@ -478,7 +478,7 @@ function reportHTML(res, who, teacherView) {
   return `<article class="report card">
     <header class="report-head">
       <div><small>성적표</small><h1>${esc(res.title)}</h1>
-        <p>${esc(who?.name || '')}${who?.class ? ` · ${esc(who.class)}` : ''} · ${fmtDate(res.at)} 제출</p></div>
+        <p>${who?.class ? `${esc(who.class)} ` : ''}${esc(who?.name || '')} · ${fmtDate(res.at)} 제출</p></div>
       <div class="report-score"><b>${res.score}</b><span>/ ${res.max}점</span></div>
     </header>
     <div class="report-sum">
@@ -613,7 +613,7 @@ async function renderResults() {
    ========================================================= */
 function renderStudents() {
   $('#stuNote').textContent = Backend.mode === 'firebase'
-    ? '아이디는 enpeak001부터 차례로 붙고, 비밀번호는 무작위 6자리로 만들어집니다. 학생은 로그인 후 비밀번호를 바꿀 수 있어요.'
+    ? '아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다. 학생은 로그인 후 비밀번호를 바꿀 수 있어요.'
     : '로컬 모드에서는 화면에서 계정을 만들 수 없습니다. 명단을 tools/roster.js로 넣거나 서버 모드로 바꾸세요.';
   $('#stuForm').hidden = Backend.mode !== 'firebase';
   const classes = classList(), cur = $('#stuClass').value;
@@ -647,10 +647,7 @@ function nextLoginIds(count) {
   for (const u of people) { const m = String(u.id).match(/^enpeak(\d{3,})$/); if (m) max = Math.max(max, +m[1]); }
   return Array.from({ length: count }, (_, i) => `enpeak${String(max + 1 + i).padStart(3, '0')}`);
 }
-function randomPw() {
-  const a = new Uint32Array(1); crypto.getRandomValues(a);
-  return String(a[0] % 1000000).padStart(6, '0');
-}
+const START_PW = '1111';   // 학생 처음 비밀번호
 
 /* =========================================================
    문제 등록 (선생님)
@@ -764,7 +761,7 @@ async function enter(profile) {
   try { await loadUserData(); }
   catch (e) { console.error(e); user = null; await Backend.logout().catch(() => {}); showLogin(e.message || '데이터를 불러오지 못했습니다.'); return; }
   currentId = null; typeFilter = ''; exam = null; newAccounts = [];
-  $('#userName').textContent = isTeacher() ? user.name : `${user.name} 님${user.class ? ` · ${user.class}` : ''}`;
+  $('#userName').textContent = isTeacher() ? user.name : `${user.class ? `${user.class} ` : ''}${user.name}`;
   $('#pwBtn').hidden = Backend.mode !== 'firebase';
   document.body.dataset.auth = 'in';
   document.body.dataset.role = user.role;
@@ -813,7 +810,7 @@ $('#pwForm').addEventListener('submit', e => {
   e.preventDefault();
   const n1 = $('#pwNew').value, n2 = $('#pwNew2').value;
   if (n1 !== n2) { $('#pwMsg').textContent = '새 비밀번호가 서로 다릅니다.'; return; }
-  if (n1.length < 6) { $('#pwMsg').textContent = '비밀번호는 6자 이상이어야 합니다.'; return; }
+  if (n1.length < 4) { $('#pwMsg').textContent = '비밀번호는 4자 이상이어야 합니다.'; return; }
   busy(e.submitter, async () => {
     try { await Backend.changePassword($('#pwOld').value, n1); }
     catch (err) { $('#pwMsg').textContent = err.message; return; }
@@ -976,7 +973,7 @@ $('#stuForm').addEventListener('submit', e => {
     const dup = [], fresh = [];
     for (const r of rows) { if (have.has(key(r.name, r.class))) dup.push(r); else { have.add(key(r.name, r.class)); fresh.push(r); } }
     const ids = nextLoginIds(fresh.length);
-    const list = fresh.map((r, i) => ({ loginId: ids[i], password: randomPw(), name: r.name, class: r.class }));
+    const list = fresh.map((r, i) => ({ loginId: ids[i], password: START_PW, name: r.name, class: r.class }));
     const done = list.length ? await Backend.createStudents(list) : [];
     const ok = done.filter(d => d.ok), fail = done.filter(d => !d.ok);
     newAccounts = [...ok, ...newAccounts];

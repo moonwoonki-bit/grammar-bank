@@ -15,6 +15,9 @@
   const MINE_DEFAULTS = { attempts: {}, cart: [], drafts: {}, custom: [], selfTest: null };
   const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 
+  // Firebase는 비밀번호 6자 이상을 요구하므로, 학원 비밀번호(예: 1111) 앞에 고정 문구를 붙여 보냄
+  const pwOf = pw => `enpeak#${String(pw ?? '')}`;
+
   class BackendError extends Error { constructor(msg, code) { super(msg); this.code = code; } }
 
   /* ======================= 로컬 ======================= */
@@ -208,7 +211,7 @@
       async login(id, pw, keep) {
         let r;
         try {
-          r = await fetch(`${AUTH}/accounts:signInWithPassword?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(id), password: String(pw || ''), returnSecureToken: true }) });
+          r = await fetch(`${AUTH}/accounts:signInWithPassword?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(id), password: pwOf(pw), returnSecureToken: true }) });
         } catch { throw new BackendError('서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.', 'network'); }
         const b = await r.json().catch(() => ({}));
         if (!r.ok) {
@@ -224,12 +227,12 @@
       },
       async logout() { try { await flush(); } catch {} tok = null; me = null; pending = {}; saveSession(); },
       async changePassword(oldPw, newPw) {
-        const ok = await fetch(`${AUTH}/accounts:signInWithPassword?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(me.id), password: oldPw, returnSecureToken: true }) }).then(r => r.ok).catch(() => false);
+        const ok = await fetch(`${AUTH}/accounts:signInWithPassword?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(me.id), password: pwOf(oldPw), returnSecureToken: true }) }).then(r => r.ok).catch(() => false);
         if (!ok) throw new BackendError('현재 비밀번호가 맞지 않습니다.', 'auth');
         await ensureToken();
-        const r = await fetch(`${AUTH}/accounts:update?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tok.idToken, password: newPw, returnSecureToken: true }) });
+        const r = await fetch(`${AUTH}/accounts:update?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: tok.idToken, password: pwOf(newPw), returnSecureToken: true }) });
         const b = await r.json().catch(() => ({}));
-        if (!r.ok) throw new BackendError(String(b?.error?.message || '').includes('WEAK_PASSWORD') ? '비밀번호는 6자 이상이어야 합니다.' : '비밀번호를 바꾸지 못했습니다.', 'pw');
+        if (!r.ok) throw new BackendError(String(b?.error?.message || '').includes('WEAK_PASSWORD') ? '비밀번호는 4자 이상이어야 합니다.' : '비밀번호를 바꾸지 못했습니다.', 'pw');
         tok.idToken = b.idToken; tok.refreshToken = b.refreshToken; tok.exp = Date.now() + Number(b.expiresIn || 3600) * 1000; saveSession();
       },
       async loadMine() {
@@ -281,7 +284,7 @@
         const out = [];
         for (const s of list) {
           try {
-            const r = await fetch(`${AUTH}/accounts:signUp?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(s.loginId), password: s.password, returnSecureToken: true }) });
+            const r = await fetch(`${AUTH}/accounts:signUp?${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: emailOf(s.loginId), password: pwOf(s.password), returnSecureToken: true }) });
             const b = await r.json().catch(() => ({}));
             if (!r.ok) { out.push({ ...s, ok: false, error: String(b?.error?.message || '').includes('EMAIL_EXISTS') ? '이미 있는 아이디' : '생성 실패' }); continue; }
             await setDoc(`users/${b.localId}`, { loginId: s.loginId, name: s.name, class: s.class, role: 'student' });
@@ -294,7 +297,7 @@
     };
   }
 
-  if (typeof window === 'undefined') { module.exports = { enc, dec }; return; }   // Node(tools/)에서는 값 변환기만 씀
+  if (typeof window === 'undefined') { module.exports = { enc, dec, pwOf }; return; }   // Node(tools/)에서는 값 변환기만 씀
   let impl;
   try { impl = CFG.backend === 'firebase' ? Firebase() : Local(); }
   catch (e) { console.error(e); impl = Local(); impl.configError = e.message; }

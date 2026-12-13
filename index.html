@@ -155,7 +155,7 @@
   <!-- 선생님: 학생 관리 -->
   <section id="view-students" class="view" hidden>
     <div class="page-head"><div><h1>학생 관리</h1>
-      <p class="muted" id="stuNote">아이디는 enpeak001부터 차례로 붙고, 비밀번호는 무작위 6자리로 만들어집니다.</p></div>
+      <p class="muted" id="stuNote">아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다.</p></div>
       <div class="actions"><select id="stuClass" aria-label="분반"></select></div></div>
     <div class="assign">
       <div class="card"><h2>학생 목록 <span class="muted" id="stuCount"></span></h2>
@@ -170,7 +170,7 @@
         </form>
         <div class="card" id="newAccounts" hidden>
           <div class="col-head"><h2>새로 만든 계정</h2><button type="button" class="btn line sm" id="printAccounts">계정표 인쇄</button></div>
-          <p class="fail">비밀번호는 지금만 보입니다. 인쇄하거나 적어 두세요.</p>
+          <p class="muted">처음 비밀번호는 모두 1111입니다. 계정표를 인쇄해 나눠 주세요.</p>
           <div class="scroll"><table id="newTable" class="tbl"></table></div>
         </div>
       </aside>
@@ -218,8 +218,8 @@
   <form id="pwForm" class="card dialog-box form" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
     <h2 id="pwTitle">비밀번호 변경</h2>
     <label>현재 비밀번호<input id="pwOld" type="password" autocomplete="current-password" required></label>
-    <label>새 비밀번호 <span class="muted">(6자 이상)</span><input id="pwNew" type="password" autocomplete="new-password" minlength="6" required></label>
-    <label>새 비밀번호 확인<input id="pwNew2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label>새 비밀번호 <span class="muted">(4자 이상)</span><input id="pwNew" type="password" autocomplete="new-password" minlength="4" required></label>
+    <label>새 비밀번호 확인<input id="pwNew2" type="password" autocomplete="new-password" minlength="4" required></label>
     <p id="pwMsg" class="fail" role="alert"></p>
     <div class="actions"><button type="submit" class="btn">변경</button><button type="button" class="btn line" id="pwCancel">취소</button></div>
   </form>

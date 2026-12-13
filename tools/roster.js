@@ -82,7 +82,7 @@ async function main() {
     };
   }
   const ids = nextNumbers(existing, people.length);
-  const list = people.map((p, i) => ({ loginId: ids[i], password: String(crypto.randomInt(0, 1e6)).padStart(6, '0'), name: p.name, class: p.class }));
+  const list = people.map((p, i) => ({ loginId: ids[i], password: process.env.START_PW || '1111', name: p.name, class: p.class }));
   console.log(`${cfg.backend === 'firebase' ? '서버' : '로컬'} 모드 · ${list.length}명`);
   list.forEach(s => console.log(`  ${s.loginId}  ${s.class}  ${s.name}`));
   if (!apply) { console.log('\n미리보기입니다. 실제로 만들려면 --apply 를 붙이세요.'); return; }

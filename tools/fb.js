@@ -1,6 +1,6 @@
 // Node용 Firebase REST 도우미 (tools/*.js에서 사용). js/config.js의 설정을 읽음.
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const { enc, dec } = require('../js/backend.js');
+const { enc, dec, pwOf } = require('../js/backend.js');
 
 function loadConfig() {
   const ctx = { window: {} };
@@ -26,8 +26,8 @@ function client(c = loadConfig()) {
   };
   const api = {
     config: c, emailOf,
-    async signUp(id, pw) { return post(`${AUTH}/accounts:signUp?${KEY}`, { email: emailOf(id), password: pw, returnSecureToken: true }); },
-    async signIn(id, pw) { const r = await post(`${AUTH}/accounts:signInWithPassword?${KEY}`, { email: emailOf(id), password: pw, returnSecureToken: true }); if (r.ok) token = r.body.idToken; return r; },
+    async signUp(id, pw) { return post(`${AUTH}/accounts:signUp?${KEY}`, { email: emailOf(id), password: pwOf(pw), returnSecureToken: true }); },
+    async signIn(id, pw) { const r = await post(`${AUTH}/accounts:signInWithPassword?${KEY}`, { email: emailOf(id), password: pwOf(pw), returnSecureToken: true }); if (r.ok) token = r.body.idToken; return r; },
     useToken(t) { token = t; },
     async setDoc(p, data) {
       const r = await fetch(`${DB}/${p}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ fields: enc(data).mapValue.fields }) });

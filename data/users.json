@@ -1,5 +1,5 @@
 [
 {"id":"teacher","name":"선생님","role":"teacher","pw":"0d0fbcf9a87c464d411f2128660e241866edfbda087b6bc84b928f377f8e390a"},
 {"id":"test","name":"테스트 학생","role":"student","pw":"ded9bce9ee6c9620d57dfdc1bc1a8ecbd1209f21e47113d69058dadf643ef5dc","class":"1반"},
-{"id":"test2","name":"테스트 학생2","role":"student","pw":"16f55dbf34cab73b5a04561deb4246af1a4c67555ca660b16b66f2a45bbc68ec","class":"2반"}
+{"id":"test2","name":"테스트 학생2","role":"student","pw":"a4985615c5e8f8ad40c580bf8daaf19dec1e0bdeb634dd6c8bf005503f81a756","class":"2반"}
 ]
