@@ -294,7 +294,11 @@
         <form id="stuForm" class="card form">
           <h2>학생 추가</h2>
           <label>명단 <span class="muted">(한 줄에 한 명: 분반, 이름)</span>
-            <textarea id="stuInput" rows="6" placeholder="A반, 김민준&#10;A반, 이서연&#10;B반, 박지호"></textarea></label>
+            <textarea id="stuInput" rows="5" placeholder="예비고2, 김민준&#10;예비고2, 이서연&#10;예비고1, 박지호"></textarea></label>
+          <fieldset class="se-groups"><legend>반 그룹 <span class="muted">(위 학생 모두에게 넣음 · 선택)</span></legend>
+            <div class="boxes" id="stuGroups"></div>
+            <input id="stuNewGroups" placeholder="새 반 그룹 (여러 개는 쉼표로)"></fieldset>
+          <p class="muted small">학생마다 다르면 줄 끝에 이어 적어도 돼요: 예비고2, 김민준, 수특 A(화), 고2 기출 A(화)</p>
           <button type="submit" class="btn">계정 만들기</button>
           <p id="stuMsg" class="muted" role="status"></p>
         </form>

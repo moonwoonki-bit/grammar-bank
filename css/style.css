@@ -729,4 +729,13 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
   #view-assign .key-list .ev{font-style:italic}
 }
 #stuTable .tag{font-size:12px;padding:1px 7px;margin:1px 0}
-#stuTable .stu-edit input{width:100%;min-height:34px;padding:4px 8px}
+#stuTable .stu-edit input:not([type=checkbox]){width:100%;min-height:38px;padding:4px 10px}
+#stuTable .stu-edit td{background:#f6f8fc}
+.se-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;text-align:left;padding:6px 2px}
+.se-grid .se-head,.se-grid .se-groups,.se-grid .se-actions{grid-column:1/-1}
+.se-grid>label{display:grid;gap:4px;font-weight:600}
+.se-groups .boxes{gap:2px 14px}.se-groups .box-opt{min-height:34px;font-weight:400}
+.se-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn.danger{color:#b4232f;border-color:#e3b7bc}
+.muted.small{font-size:12.5px;margin:0}
+@media (max-width:640px){.se-grid{grid-template-columns:1fr}}
