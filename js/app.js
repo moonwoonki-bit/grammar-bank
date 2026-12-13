@@ -1050,7 +1050,7 @@ function renderSheet() {
     ? `<b>정답</b> ${Reading.NUM[q.answer - 1]}${q.evidence ? `<br><b>근거</b> ${esc(q.evidence)}` : ''}`
     : q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>');
   const qItem = (q, n) => `<li value="${n}">
-      <button type="button" class="btn line rm" data-id="${esc(q.id)}">빼기</button>
+      <span class="rm-wrap no-print">${q.kind === 'reading' ? '' : `<button type="button" class="btn line sm" data-swap="${esc(q.id)}">바꾸기</button>`}<button type="button" class="btn line sm rm" data-id="${esc(q.id)}">빼기</button></span>
       <b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
       ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
       ${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
@@ -1074,7 +1074,66 @@ function renderSheet() {
     <ol class="key-list">${qs.map(q => `<li><div>${q.format === 'choice' ? `<b>${Reading.NUM[q.answer - 1]}</b>` : q.fields.map(f => `${q.fields.length > 1 ? `<b>${esc(f.label || '')}</b> ` : ''}${esc(f.answers[0])}${f.answers.length > 1 ? ` <span class="alt">(${f.answers.slice(1, 3).map(esc).join(' / ')}${f.answers.length > 3 ? ' 등' : ''})</span>` : ''}`).join('<br>')}</div>${q.evidence ? `<p class="ev">근거: ${esc(q.evidence)}</p>` : ''}${q.explanation ? `<p>${esc(q.explanation)}</p>` : ''}</li>`).join('')}</ol>` : '';
 }
 
+/* ===== 자동 출제 (선생님) ===== */
+let autoLast = null;
+const attCache = new Map();   // uid → { at, a } 반 기록 (1분 동안 다시 안 불러옴)
+async function classAttempts(cls) {
+  const us = students().filter(u => inList(u, [cls]));
+  return Promise.all(us.map(async u => {
+    const c = attCache.get(uidOf(u)); if (c && Date.now() - c.at < 60000) return c.a;
+    const a = await Backend.attemptsOf(uidOf(u)).catch(() => ({})); attCache.set(uidOf(u), { at: Date.now(), a }); return a;
+  }));
+}
+function renderAuto() {
+  const box = $('#autoCard'); if (!box) return;
+  const cls = classList(), cur = $('#atClass').value;
+  $('#atClass').innerHTML = '<option value="">반 고르지 않음</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  $('#atClass').value = cls.includes(cur) ? cur : '';
+  if (!$('#atTypes').children.length) $('#atTypes').innerHTML = Object.entries(TYPES).map(([k, v]) => `<label class="check box-opt"><input type="checkbox" name="att" value="${k}" checked> ${v}</label>`).join('');
+  const keep = new Set([...document.querySelectorAll('#atTopics input:checked')].map(x => x.value));
+  const qs = all().filter(q => q.kind !== 'reading'), n = {}; qs.forEach(q => { n[q.topic] = (n[q.topic] || 0) + 1; });
+  const tps = [...topicOrder.filter(t => n[t]), ...Object.keys(n).filter(t => !topicOrder.includes(t))];
+  $('#atTopics').innerHTML = tps.map(t => `<label class="check box-opt"><input type="checkbox" name="att2" value="${esc(t)}"${keep.has(t) ? ' checked' : ''}> ${esc(t)} <small class="muted">${n[t]}</small></label>`).join('');
+  const has = !!$('#atClass').value;
+  $('#atNoRepeat').disabled = $('#atWeak').disabled = !has;
+  $('#atMix').options[0].textContent = has ? '반 수준에 맞춤' : '반 수준에 맞춤 (반을 고르면)';
+}
+$('#atClass').addEventListener('change', renderAuto);
+$('#atAll').addEventListener('click', () => document.querySelectorAll('#atTopics input').forEach(x => { x.checked = true; }));
+$('#atNone').addEventListener('click', () => document.querySelectorAll('#atTopics input').forEach(x => { x.checked = false; }));
+$('#atBuild').addEventListener('click', e => {
+  const topics = [...document.querySelectorAll('#atTopics input:checked')].map(x => x.value);
+  const types = [...document.querySelectorAll('#atTypes input:checked')].map(x => x.value);
+  const count = Math.round(+$('#atCount').value);
+  if (!topics.length) { $('#atMsg').textContent = '단원을 하나 이상 고르세요.'; return; }
+  if (!types.length) { $('#atMsg').textContent = '유형을 하나 이상 고르세요.'; return; }
+  if (!(count >= 1 && count <= 60)) { $('#atMsg').textContent = '문항 수는 1~60 사이로 적어 주세요.'; return; }
+  busy(e.currentTarget, async () => {
+    if (cart.length && !(await ask(`지금 담긴 ${cart.length}문항을 새로 뽑은 문제로 바꿀까요?`, '바꾸기'))) return;
+    const cls = $('#atClass').value;
+    const stats = cls ? Autotest.classStats(await classAttempts(cls), byId) : null;
+    const exclude = cls && $('#atNoRepeat').checked ? [...new Set(tests.filter(t => t.classes.includes(cls)).flatMap(t => t.questions))] : [];
+    const mix = Autotest.mixFor(cls ? $('#atMix').value : ($('#atMix').value === 'auto' ? 'even' : $('#atMix').value), stats);
+    const r = Autotest.build(all(), { topics, types, count, mix, exclude, stats, weak: !!cls && $('#atWeak').checked, order: topicOrder, seed: Date.now() });
+    if (!r.ids.length) { $('#atMsg').textContent = '조건에 맞는 문제가 없어요. 단원이나 유형을 넓혀 보세요.'; return; }
+    autoLast = { exclude, types };
+    cart = r.ids; saveCart(); refreshBadges();
+    const tn = Object.keys(r.byTopic);
+    $('#sheetTitle').value = `${tn.length > 2 ? `${tn[0]} 외 ${tn.length - 1}개 단원` : tn.join('·')} 서술형 평가`;
+    renderAssign();
+    if (cls) document.querySelectorAll('#classBoxes input').forEach(x => { x.checked = x.value === cls; });
+    $('#atMsg').innerHTML = [
+      `<b>${r.ids.length}문항</b> 뽑았어요 · 기본 ${r.byLevel[1]} · 중급 ${r.byLevel[2]} · 심화 ${r.byLevel[3]}${mix.why ? ` <span>(${esc(mix.why)})</span>` : ''}`,
+      `단원별: ${Object.entries(r.byTopic).map(([t, k]) => `${esc(t)} ${k}`).join(' · ')}`,
+      r.short ? `<span class="warn-txt">고른 조건의 문제가 ${r.avail}개뿐이라 ${r.short}문항 모자라요. 단원·유형을 넓히거나 문제를 더 등록해 주세요.</span>` : '',
+      [1, 2, 3].some(l => r.byLevel[l] < r.want[l]) && !r.short ? `<span class="warn-txt">고른 단원에 ${[1, 2, 3].filter(l => r.byLevel[l] < r.want[l]).map(l => LEVELS[l]).join('·')} 문제가 모자라 난이도 비율을 다 맞추지 못했어요 (목표 ${r.want[1]}·${r.want[2]}·${r.want[3]}).</span>` : '',
+      r.reused && exclude.length ? `<span class="warn-txt">새 문제가 ${r.fresh}개뿐이라 이 반에 낸 적 있는 문제도 섞었어요.</span>` : '',
+      '마음에 안 드는 문항은 시험지에서 <b>바꾸기</b>, 다시 누르면 새로 뽑아요.'].filter(Boolean).join('<br>');
+  });
+});
+
 function renderAssign() {
+  renderAuto();
   renderSheet();
   renderReadingBank();
   const classes = classList();
@@ -1621,7 +1680,13 @@ $('#view-exam').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ta
 /* 시험 출제 (선생님) */
 $('#showKey').addEventListener('change', renderSheet);
 $('#keyPage').addEventListener('change', renderSheet);
-$('#sheetList').addEventListener('click', e => { const b = e.target.closest('.rm'); if (b) { toggleCart(b.dataset.id); renderSheet(); } });
+$('#sheetList').addEventListener('click', e => {
+  const b = e.target.closest('.rm'); if (b) { toggleCart(b.dataset.id); renderSheet(); return; }
+  const s = e.target.closest('[data-swap]'); if (!s) return;
+  const n = Autotest.swap(all(), cart, s.dataset.swap, { exclude: autoLast?.exclude, types: autoLast?.types, seed: s.dataset.swap + Date.now() });
+  if (!n) { toast('같은 단원에 바꿀 문제가 없어요.', true); return; }
+  cart = cart.map(id => (id === s.dataset.swap ? n : id)); saveCart(); renderSheet();
+});
 $('#clearCart').addEventListener('click', () => { cart = []; saveCart(); refreshBadges(); renderSheet(); });
 $('#printBtn').addEventListener('click', () => { $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가'; try { window.print(); } catch {} });
 $('#assignForm').addEventListener('submit', e => {

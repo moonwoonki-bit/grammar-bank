@@ -164,7 +164,7 @@
   <!-- 선생님: 시험 출제 -->
   <section id="view-assign" class="view" hidden>
     <div class="page-head no-print">
-      <div><h1>시험 출제</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고, 분반을 골라 한 번에 배정합니다.</p></div>
+      <div><h1>시험 출제</h1><p class="muted"><b>자동 출제</b>로 단원·문항 수를 골라 뽑거나, 문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고 분반에 배정합니다.</p></div>
       <div class="actions">
         <label class="check"><input id="showKey" type="checkbox"> 문제 아래 정답·해설</label>
         <label class="check"><input id="keyPage" type="checkbox" checked> 맨 뒤 정답지</label>
@@ -173,6 +173,23 @@
         <button id="toAssign" class="btn only-m" type="button">분반 배정 ↓</button>
       </div>
     </div>
+    <details class="card auto-card no-print" id="autoCard" open>
+      <summary><h2>자동 <b>출제</b></h2><span class="muted">단원·유형·문항 수를 고르면 문제은행에서 골라 시험지를 채웁니다.</span></summary>
+      <div class="auto-grid">
+        <label>대상 반<select id="atClass"></select></label>
+        <label>문항 수<input id="atCount" type="number" min="1" max="60" value="20" inputmode="numeric"></label>
+        <label>난이도<select id="atMix">
+          <option value="auto">반 수준에 맞춤</option><option value="even">고르게 (기본3·중급5·심화2)</option>
+          <option value="easy">쉬움 위주 (5·4·1)</option><option value="hard">어려움 위주 (1·4·5)</option></select></label>
+      </div>
+      <fieldset><legend>유형</legend><div class="boxes" id="atTypes"></div></fieldset>
+      <fieldset><legend>단원 <button type="button" class="linkbtn" id="atAll">전체 선택</button> · <button type="button" class="linkbtn" id="atNone">전체 해제</button></legend><div class="boxes" id="atTopics"></div></fieldset>
+      <div class="auto-opts">
+        <label class="check"><input id="atNoRepeat" type="checkbox" checked> 이 반에 낸 적 있는 문제 빼기</label>
+        <label class="check"><input id="atWeak" type="checkbox" checked> 반이 약한 단원에 문항 더 많이</label>
+      </div>
+      <div class="auto-go"><button type="button" class="btn" id="atBuild">시험지 뽑기</button><p id="atMsg" class="muted" role="status"></p></div>
+    </details>
     <div class="assign">
       <div class="sheet card">
         <div class="paper-head print-only">
@@ -399,6 +416,7 @@
 <script src="js/reading.js"></script>
 <script src="js/backend.js"></script>
 <script src="js/curriculum.js"></script>
+<script src="js/autotest.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
