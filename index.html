@@ -65,6 +65,11 @@
   </div>
 </section>
 
+<div id="rulesBanner" class="rules-banner wrap no-print" data-for="teacher" hidden>
+  <p><b>서버 설정 업데이트가 필요합니다.</b> 새 기능(강좌·공지)을 서버에 저장하려면 Firebase 보안 규칙을 새 버전으로 한 번 게시해 주세요.</p>
+  <ol><li><button type="button" class="btn sm" id="copyRules">① 규칙 복사</button></li><li><a class="btn line sm" id="openRules" target="_blank" rel="noopener">② Firebase 규칙 화면 열기</a></li><li>③ 내용을 모두 지우고 붙여 넣은 뒤 <b>[게시]</b></li></ol>
+  <p id="rulesMsg" class="muted" role="status"></p>
+</div>
 <section id="hero" class="hero no-print">
   <div class="wrap hero-in">
     <div class="hero-main">
@@ -101,6 +106,7 @@
 </section>
 
 <main class="wrap">
+
   <!-- 문제 풀기 -->
   <section id="view-bank" class="view">
     <div class="home-row">
@@ -108,6 +114,7 @@
       <div class="board-tabs" role="tablist">
         <button type="button" role="tab" data-board="notice" aria-selected="true">공지</button>
         <button type="button" role="tab" data-board="sched" aria-selected="false">시험 일정</button>
+        <button type="button" class="b-write" id="noticeNew" data-for="teacher">+ 공지 쓰기</button>
       </div>
       <ul class="board-list" id="boardList"></ul>
     </section>
@@ -175,6 +182,11 @@
     </div>
     <div class="assign">
       <div class="sheet card">
+        <div class="paper-head print-only">
+          <div class="paper-top"><img src="img/logo.png" alt="엔픽영어"><span>고등 영어 · 문법 서술형</span></div>
+          <h1 class="paper-title" id="paperTitle"></h1>
+          <table class="paper-info"><tr><th>반</th><td></td><th>번호</th><td></td><th>이름</th><td class="wide"></td><th>점수</th><td class="score">/ <span id="paperTotal"></span>점</td></tr></table>
+        </div>
         <div class="sheet-head">
           <input id="sheetTitle" value="문법 서술형 평가" aria-label="시험지 제목">
           <div class="sheet-meta">반 ______ &nbsp; 이름 __________ &nbsp; 점수 ______ / <span id="sheetTotal">0</span>점</div>

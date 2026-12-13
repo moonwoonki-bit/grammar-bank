@@ -65,6 +65,16 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    // 공지: 회원은 읽기, 선생님만 쓰기
+    match /notices/{nid} {
+      allow read: if isMember();
+      allow create, update: if isTeacher()
+        && request.resource.data.keys().hasOnly(['date', 'tag', 'title', 'body'])
+        && str(request.resource.data.date, 20) && str(request.resource.data.tag, 10)
+        && str(request.resource.data.title, 100) && str(request.resource.data.body, 1000);
+      allow delete: if isTeacher();
+    }
+
     // 시험 결과: 학생은 자기 것만 한 번 제출(수정 불가), 선생님은 모두 보기·재응시 허용(삭제)
     match /results/{rid} {
       allow read: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);

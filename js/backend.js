@@ -9,6 +9,7 @@
  *   submitResult(res) · listResults(testId) · resetResult(testId, uid)
  *   listUsers() · classes() · createStudents(list)
  *   listCourses() · saveCourse(c) · deleteCourse(id) · attemptsOf(uid)   (강좌 커리큘럼)
+ *   listNotices() · saveNotice(n) · deleteNotice(id)   (공지)
  */
 (function (root) {
   const CFG = root.GQ_CONFIG || { backend: 'local' };
@@ -23,7 +24,7 @@
 
   /* ======================= 로컬 ======================= */
   function Local() {
-    const LOCAL_TESTS = 'gq.tests.local.v1', LOCAL_COURSES = 'gq.courses.local.v1';
+    const LOCAL_TESTS = 'gq.tests.local.v1', LOCAL_COURSES = 'gq.courses.local.v1', LOCAL_NOTICES = 'gq.notices.local.v1';
     let me = null, store = null, baseTests = [];
     const L = Auth.local;
     return {
@@ -72,7 +73,10 @@
       async listCourses() { return L.get(LOCAL_COURSES, []) || []; },
       async saveCourse(c) { const list = (L.get(LOCAL_COURSES, []) || []).filter(x => x.id !== c.id); list.push(c); L.set(LOCAL_COURSES, list); },
       async deleteCourse(id) { L.set(LOCAL_COURSES, (L.get(LOCAL_COURSES, []) || []).filter(x => x.id !== id)); },
-      async attemptsOf(uid) { const a = Auth.store(uid).get('attempts', {}) || {}; return a; }
+      async attemptsOf(uid) { const a = Auth.store(uid).get('attempts', {}) || {}; return a; },
+      async listNotices() { return L.get(LOCAL_NOTICES, []) || []; },
+      async saveNotice(n) { const list = (L.get(LOCAL_NOTICES, []) || []).filter(x => x.id !== n.id); list.push(n); L.set(LOCAL_NOTICES, list); },
+      async deleteNotice(id) { L.set(LOCAL_NOTICES, (L.get(LOCAL_NOTICES, []) || []).filter(x => x.id !== id)); }
     };
   }
 
@@ -269,6 +273,9 @@
       },
       async deleteCourse(id) { await delDoc(`courses/${id}`); },
       async attemptsOf(uid) { const d = await getDoc(`userdata/${uid}`); return d ? json(docData(d).attempts, {}) : {}; },
+      async listNotices() { return (await listDocs('notices')).map(d => ({ id: docId(d), ...docData(d) })); },
+      async saveNotice(n) { await setDoc(`notices/${n.id}`, { date: n.date, tag: n.tag, title: n.title, body: n.body || '' }); },
+      async deleteNotice(id) { await delDoc(`notices/${id}`); },
       async submitResult(res) {
         const rid = `${res.testId}__${tok.uid}`;
         try {

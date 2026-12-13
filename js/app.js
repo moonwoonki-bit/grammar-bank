@@ -114,7 +114,7 @@ function sanitizeTests(list, source) {
 /* ---------- 상태 ---------- */
 let base = [], tests = [], people = [];   // people: 선생님이 보는 계정 목록
 let user = null;
-let courses = [], courseErr = '', hw = null;   // 강좌 커리큘럼, 지금 푸는 과제 회차
+let courses = [], courseErr = '', hw = null, dbNotices = [], rulesOld = false;   // 강좌 커리큘럼, 지금 푸는 과제 회차
 let studyLog = {};   // 날짜별 푼 문제 수 { 'YYYY-MM-DD': n } — attempts._log로 함께 저장
 let custom = [], attempts = {}, cart = [], results = {}, drafts = {}, selfTest = null;
 let typeFilter = '', loadError = false;
@@ -144,9 +144,10 @@ async function loadUserData() {
   results = Object.fromEntries(arr(d.results).filter(r => r && r.testId).map(r => [r.testId, r]));
   tests = sanitizeTests(await Backend.listTests(), '시험');
   people = isTeacher() ? await Backend.listUsers() : [];
-  courseErr = '';
+  courseErr = ''; rulesOld = false;
   try { courses = (await Backend.listCourses()).filter(c => Array.isArray(c.sessions)); }
-  catch (e) { courses = []; courseErr = e.message || String(e); }
+  catch (e) { courses = []; courseErr = e.message || String(e); rulesOld = e.code === 'denied'; }
+  try { dbNotices = await Backend.listNotices(); } catch (e) { dbNotices = []; if (e.code === 'denied') rulesOld = true; }
 }
 const myCourses = () => courses.filter(c => c.classes.includes(user.class) || c.classes.includes('전체'));
 const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog });
@@ -492,7 +493,7 @@ function renderGrowth() {
 }
 
 /* 공지 · 시험 일정 (공지는 data/notices.json) */
-let notices = null, boardTab = 'notice';
+let notices = null, boardTab = 'notice', noticeEditing = false;
 async function loadNotices() {
   try { const r = await fetch('data/notices.json', { cache: 'no-cache' }); notices = r.ok ? await r.json() : []; }
   catch { notices = []; }
@@ -504,8 +505,14 @@ function renderBoard() {
   const el = $('#boardList');
   if (boardTab === 'notice') {
     if (!notices) { el.innerHTML = '<li class="muted">불러오는 중…</li>'; return; }
-    el.innerHTML = notices.length ? notices.slice(0, 4).map(n => `<li><details><summary><span class="b-tag">${esc(n.tag || '안내')}</span><span class="b-tit">${esc(n.title)}</span><time>${esc((n.date || '').slice(5).replace('-', '.'))}</time></summary>${n.body ? `<p>${esc(n.body)}</p>` : ''}</details></li>`).join('')
-      : '<li class="muted">새 공지가 없습니다.</li>';
+    const list = [...dbNotices.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id))), ...notices].slice(0, 5);
+    const form = noticeEditing ? `<li class="n-form"><form id="noticeForm">
+        <div class="n-row"><select id="nTag" aria-label="분류">${['안내', '필독', '시험', '과제', '행사'].map(t => `<option>${t}</option>`).join('')}</select><input id="nTitle" maxlength="100" required placeholder="공지 제목" aria-label="공지 제목"></div>
+        <textarea id="nBody" maxlength="1000" rows="3" placeholder="내용 (선택)" aria-label="공지 내용"></textarea>
+        <div class="actions"><button type="submit" class="btn sm">등록</button><button type="button" class="btn line sm" id="nCancel">취소</button><span id="nMsg" class="muted" role="status"></span></div></form></li>` : '';
+    el.innerHTML = form + (list.length ? list.map(n => `<li><details><summary><span class="b-tag">${esc(n.tag || '안내')}</span><span class="b-tit">${esc(n.title)}</span><time>${esc((n.date || '').slice(5).replace('-', '.'))}</time></summary>${n.body ? `<p>${esc(n.body)}</p>` : ''}${isTeacher() && n.id ? `<p class="n-del"><button type="button" class="btn line sm" data-del-notice="${esc(n.id)}">이 공지 삭제</button></p>` : ''}</details></li>`).join('')
+      : '<li class="muted">새 공지가 없습니다.</li>');
+    if (noticeEditing) $('#nTitle').focus();
   } else {
     const list = (isTeacher() ? tests : myTests()).filter(t => testQs(t).length).slice().sort((a, b) => String(b.created).localeCompare(String(a.created))).slice(0, 4);
     el.innerHTML = list.length ? list.map(t => {
@@ -515,6 +522,36 @@ function renderBoard() {
   }
 }
 document.querySelectorAll('.board-tabs [data-board]').forEach(b => b.addEventListener('click', () => { boardTab = b.dataset.board; renderBoard(); }));
+$('#noticeNew').addEventListener('click', () => { boardTab = 'notice'; noticeEditing = true; renderBoard(); });
+$('#boardList').addEventListener('click', async e => {
+  if (e.target.id === 'nCancel') { noticeEditing = false; renderBoard(); return; }
+  const del = e.target.closest('[data-del-notice]');
+  if (del) {
+    if (!(await ask('이 공지를 삭제할까요?', '삭제'))) return;
+    try { await Backend.deleteNotice(del.dataset.delNotice); } catch (err) { toast(`삭제하지 못했습니다: ${err.message}`, true); return; }
+    dbNotices = dbNotices.filter(n => n.id !== del.dataset.delNotice); renderBoard();
+  }
+});
+$('#boardList').addEventListener('submit', async e => {
+  if (e.target.id !== 'noticeForm') return;
+  e.preventDefault();
+  const n = { id: 'n' + Date.now().toString(36), date: Curriculum.key(new Date()), tag: $('#nTag').value, title: $('#nTitle').value.trim(), body: $('#nBody').value.trim() };
+  if (!n.title) return;
+  try { await Backend.saveNotice(n); }
+  catch (err) { $('#nMsg').textContent = err.code === 'denied' ? '서버 규칙 업데이트가 필요합니다 (화면 위 안내 참고).' : `등록하지 못했습니다: ${err.message}`; if (err.code === 'denied') { rulesOld = true; renderRulesBanner(); } return; }
+  dbNotices.push(n); noticeEditing = false; renderBoard(); toast('공지를 등록했습니다.');
+});
+
+/* 서버 보안 규칙이 옛 버전일 때: 복사 버튼 + 콘솔 바로가기 (GitHub는 건드릴 필요 없음) */
+function renderRulesBanner() {
+  const pid = window.GQ_CONFIG?.firebase?.projectId;
+  $('#rulesBanner').hidden = !(rulesOld && isTeacher() && Backend.shared);
+  if (pid) $('#openRules').href = `https://console.firebase.google.com/project/${encodeURIComponent(pid)}/firestore/rules`;
+}
+$('#copyRules').addEventListener('click', async () => {
+  try { const r = await fetch('firestore.rules', { cache: 'no-cache' }); if (!r.ok) throw 0; await copyText(await r.text(), $('#rulesMsg'), '복사했습니다. ② 버튼으로 Firebase 규칙 화면을 열어 붙여 넣으세요.'); }
+  catch { $('#rulesMsg').textContent = '규칙 파일을 불러오지 못했습니다. 잠시 후 다시 눌러 주세요.'; }
+});
 loadNotices();
 
 function select(id, scroll = true, fromSimilar = null) {
@@ -831,6 +868,8 @@ function renderSheet() {
   const qs = cart.map(byId).filter(Boolean);
   const key = $('#showKey').checked;
   $('#sheetTotal').textContent = qs.reduce((s, q) => s + q.points, 0);
+  $('#paperTotal').textContent = $('#sheetTotal').textContent;
+  $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가';
   $('#sheetList').innerHTML = qs.length ? qs.map(q => `<li>
       <button type="button" class="btn line rm" data-id="${esc(q.id)}">빼기</button>
       <b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
@@ -1064,7 +1103,7 @@ async function enter(profile) {
   document.body.dataset.auth = 'in';
   document.body.dataset.role = user.role;
   lastActive = Date.now();
-  fillFilters(); refreshBadges(); route();
+  fillFilters(); refreshBadges(); route(); renderRulesBanner();
 }
 
 function showLogin(msg = '') {
@@ -1237,7 +1276,7 @@ $('#view-exam').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ta
 $('#showKey').addEventListener('change', renderSheet);
 $('#sheetList').addEventListener('click', e => { const b = e.target.closest('.rm'); if (b) { toggleCart(b.dataset.id); renderSheet(); } });
 $('#clearCart').addEventListener('click', () => { cart = []; saveCart(); refreshBadges(); renderSheet(); });
-$('#printBtn').addEventListener('click', () => { try { window.print(); } catch {} });
+$('#printBtn').addEventListener('click', () => { $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가'; try { window.print(); } catch {} });
 $('#assignForm').addEventListener('submit', e => {
   e.preventDefault();
   const classes = [...e.target.querySelectorAll('[name=cls]:checked')].map(c => c.value);
