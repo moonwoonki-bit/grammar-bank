@@ -675,3 +675,13 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
 @media(max-width:640px){.retest-box{flex-direction:column;align-items:stretch}}
 .tag.hot{background:#fdeeee;color:#b4232f}
 #stuTable b.low{color:#b4232f}#stuTable b.hi{color:#0b6e66}
+/* 인쇄: 맨 뒤 정답지 */
+@media print{
+  #view-assign .key-sheet[hidden]{display:none!important}
+  #view-assign .key-sheet{break-before:page;color:#000}
+  #view-assign .key-list{columns:2;column-gap:9mm;column-rule:.8pt solid #000;padding-left:0;counter-reset:kq;font-size:9pt;line-height:1.45;margin-top:4mm}
+  #view-assign .key-list>li{list-style:none;break-inside:avoid;margin:0 0 3.5mm;counter-increment:kq;position:relative;padding-left:6mm}
+  #view-assign .key-list>li::before{content:counter(kq) ".";position:absolute;left:0;font-weight:900}
+  #view-assign .key-list p{margin:1mm 0 0;font-size:8.4pt;color:#333}
+  #view-assign .key-list .alt{color:#555;font-size:8.4pt}
+}

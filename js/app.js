@@ -951,6 +951,12 @@ function renderSheet() {
       ${q.fields.map(f => `<div style="margin-top:10px">${esc(f.label || '')}<div class="lines"></div></div>`).join('')}
       ${key ? `<div class="key">${q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>')}${q.explanation ? `<br>${esc(q.explanation)}` : ''}</div>` : ''}
     </li>`).join('') : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 눌러 보세요.</li>';
+  // 인쇄용 정답지 (새 페이지, 2단)
+  const kp = $('#keyPage').checked && qs.length;
+  $('#keySheet').hidden = !kp;
+  $('#keySheet').innerHTML = kp ? `<div class="paper-top"><img src="img/logo.png" alt="엔픽영어"><span>정답 및 해설</span></div>
+    <h1 class="paper-title">${esc($('#paperTitle').textContent)} · 정답</h1>
+    <ol class="key-list">${qs.map(q => `<li><div>${q.fields.map(f => `${q.fields.length > 1 ? `<b>${esc(f.label || '')}</b> ` : ''}${esc(f.answers[0])}${f.answers.length > 1 ? ` <span class="alt">(${f.answers.slice(1, 3).map(esc).join(' / ')}${f.answers.length > 3 ? ' 등' : ''})</span>` : ''}`).join('<br>')}</div>${q.explanation ? `<p>${esc(q.explanation)}</p>` : ''}</li>`).join('')}</ol>` : '';
 }
 
 function renderAssign() {
@@ -1374,6 +1380,7 @@ $('#view-exam').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ta
 
 /* 시험 출제 (선생님) */
 $('#showKey').addEventListener('change', renderSheet);
+$('#keyPage').addEventListener('change', renderSheet);
 $('#sheetList').addEventListener('click', e => { const b = e.target.closest('.rm'); if (b) { toggleCart(b.dataset.id); renderSheet(); } });
 $('#clearCart').addEventListener('click', () => { cart = []; saveCart(); refreshBadges(); renderSheet(); });
 $('#printBtn').addEventListener('click', () => { $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가'; try { window.print(); } catch {} });

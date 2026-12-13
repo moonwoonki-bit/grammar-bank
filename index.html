@@ -181,7 +181,8 @@
     <div class="page-head no-print">
       <div><h1>시험 출제</h1><p class="muted">문제 풀기에서 <b>담기</b>를 누른 문제로 시험지를 만들고, 분반을 골라 한 번에 배정합니다.</p></div>
       <div class="actions">
-        <label class="check"><input id="showKey" type="checkbox"> 정답·해설 포함</label>
+        <label class="check"><input id="showKey" type="checkbox"> 문제 아래 정답·해설</label>
+        <label class="check"><input id="keyPage" type="checkbox" checked> 맨 뒤 정답지</label>
         <button id="printBtn" class="btn line" type="button">인쇄 / PDF</button>
         <button id="clearCart" class="btn line" type="button">비우기</button>
         <button id="toAssign" class="btn only-m" type="button">분반 배정 ↓</button>
@@ -199,6 +200,7 @@
           <div class="sheet-meta">반 ______ &nbsp; 이름 __________ &nbsp; 점수 ______ / <span id="sheetTotal">0</span>점</div>
         </div>
         <ol id="sheetList" class="sheet-list"></ol>
+        <section id="keySheet" class="key-sheet print-only" hidden></section>
       </div>
       <aside class="no-print side-col">
         <form id="assignForm" class="card form">
