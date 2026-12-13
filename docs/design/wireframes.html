@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>엔픽 문제은행 PC 와이어프레임</title>
+<link rel="stylesheet" href="../../fonts/pretendard.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#d9dde6;font:14px/1.5 Pretendard,system-ui,sans-serif;color:#151a26}
+.cap{width:1440px;margin:40px auto 10px;font-size:20px;font-weight:800}
+.cap small{font-weight:500;color:#646b7a;font-size:14px;margin-left:10px}
+.f{width:1440px;height:900px;margin:0 auto;background:#f4f6fb;display:grid;grid-template-rows:56px 1fr;overflow:hidden;box-shadow:0 10px 40px rgb(0 0 0/.15)}
+.top{background:#fff;border-bottom:1px solid #e3e7ef;display:flex;align-items:center;gap:20px;padding:0 24px}
+.top img{height:28px}.top .search{flex:0 0 420px;height:36px;border:1px solid #e3e7ef;border-radius:8px;padding:0 12px;color:#9aa2b4;display:flex;align-items:center;margin-left:40px}
+.top .r{margin-left:auto;display:flex;gap:16px;color:#646b7a}.top .r b{color:#151a26}
+.body{display:grid;grid-template-columns:232px 1fr;min-height:0}
+.side{background:#232d48;color:#c9cfdd;padding:18px 12px;display:flex;flex-direction:column;gap:2px}
+.side h6{margin:14px 10px 6px;font-size:11px;letter-spacing:.08em;color:#7d87a3;font-weight:700}
+.side a{display:flex;justify-content:space-between;padding:9px 12px;border-radius:8px;font-weight:600}
+.side a.on{background:#fff;color:#252261}.side a i{font-style:normal;background:#f08c1a;color:#fff;border-radius:10px;padding:0 7px;font-size:12px}
+.main{padding:22px 32px;overflow:hidden;display:flex;flex-direction:column;gap:16px;min-width:0}
+.ph{display:flex;align-items:flex-end;justify-content:space-between}.ph small{color:#646b7a}.ph h1{margin:2px 0 0;font-size:24px}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:8px;background:#252261;color:#fff;font-weight:700}
+.btn.l{background:#fff;color:#151a26;border:1px solid #d5dae5}.btn.s{height:30px;padding:0 10px;font-size:13px}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #e3e7ef}.tabs span{padding:8px 0;color:#646b7a;font-weight:600}.tabs .on{color:#252261;border-bottom:2px solid #252261}
+.card{background:#fff;border:1px solid #e3e7ef;border-radius:12px;padding:18px 20px;min-width:0}
+.card h3{margin:0 0 10px;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.kpis .card span{color:#646b7a;font-size:13px}.kpis .card b{display:block;font-size:30px;color:#252261}
+.kpis .warn b{color:#f08c1a}
+table{width:100%;border-collapse:collapse;font-size:14px}th{white-space:nowrap;background:#f4f6fb;color:#646b7a;font-weight:600;text-align:left;height:40px;padding:0 10px;font-size:13px}
+td{white-space:nowrap;height:44px;border-bottom:1px solid #eef1f6;padding:0 10px}td.two{height:58px;max-width:0;overflow:hidden}td.two b,td.two small{display:block;overflow:hidden;text-overflow:ellipsis;font-weight:500}td.two small{color:#646b7a;font-size:12.5px}td.ell{max-width:0;width:40%;overflow:hidden;text-overflow:ellipsis}td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.hl td{background:#fff4e0}tr.sel td{background:#eeeef8}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:6px;background:#eeeef8;color:#252261;font-weight:600}
+.tag.o{background:#fff1e0;color:#b25e00}.tag.g{background:#e6f6ed;color:#0f8a4a}.tag.r{background:#fdecec;color:#d62d2d}
+.g84{display:grid;grid-template-columns:2fr 1fr;gap:16px;min-height:0}
+.bar{height:8px;background:#eceff5;border-radius:4px;position:relative}.bar i{position:absolute;inset:0 auto 0 0;background:#252261;border-radius:4px}
+.tree{font-size:14px;line-height:2}.tree .u{font-weight:700}.tree .t{padding-left:22px;color:#3b4252}
+.cb{display:inline-block;width:14px;height:14px;border:1.5px solid #9aa2b4;border-radius:3px;vertical-align:-2px;margin-right:6px}.cb.on{background:#252261;border-color:#252261}.cb.half{background:linear-gradient(#fff 0 40%,#252261 40% 60%,#fff 60%)}
+.three{display:grid;grid-template-columns:240px 1fr 320px;gap:16px;min-height:0;flex:1}
+.drawer{position:absolute;top:56px;right:0;bottom:0;width:480px;background:#fff;box-shadow:-8px 0 30px rgb(0 0 0/.12);padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.rel{position:relative}.dim{position:absolute;inset:56px 480px 0 232px;background:rgb(21 26 38/.18)}
+.filter{display:flex;gap:10px;align-items:center}.inp{white-space:nowrap;height:36px;border:1px solid #d5dae5;border-radius:8px;background:#fff;padding:0 12px;display:flex;align-items:center;color:#646b7a}
+.mut{color:#646b7a}.sm{font-size:13px}
+.flow{display:flex;gap:8px;align-items:center}.flow b{padding:4px 10px;border-radius:6px;background:#fdecec;color:#d62d2d;font-size:13px}.flow b.ok{background:#e6f6ed;color:#0f8a4a}
+.paper{background:#fff;width:794px;margin:0 auto;box-shadow:0 4px 20px rgb(0 0 0/.1);padding:36px 44px;height:100%}
+</style></head><body>
+
+<div class="cap">① 앱 틀 + 홈 대시보드 <small>상단 바 · 사이드바(수업/관리/자료/설정) · 페이지 머리 · 숫자 카드 · 할 일 · 반별 표</small></div>
+<div class="f"><div class="top"><img src="../../img/logo.png"><div class="search">문항 코드(Q-g123)·학생 이름 검색  /</div><div class="r"><span>2028 수능 D-340</span><b>선생님</b><span>로그아웃</span></div></div>
+<div class="body"><nav class="side"><h6>수업</h6><a class="on">홈</a><a>출제</a><a>시험지</a><a>채점·성적 <i>5</i></a><a>클리닉 <i>2</i></a><h6>관리</h6><a>학생</a><a>강좌</a><h6>자료</h6><a>문제은행</a><h6>설정</h6><a>설정</a></nav>
+<div class="main"><div class="ph"><div><small>홈</small><h1>12월 13일 (일) · 이번 주 수업</h1></div><span class="btn">+ 새 시험 출제</span></div>
+<div class="kpis"><div class="card"><span>이번 주 배정 시험</span><b>6</b></div><div class="card"><span>미응시 학생</span><b>9</b></div><div class="card warn"><span>채점 확인 필요</span><b>5</b></div><div class="card warn"><span>클리닉 3차 이상</span><b>2</b></div></div>
+<div class="g84"><div class="card"><h3>할 일</h3><table><tr><th>구분</th><th>내용</th><th>반</th><th></th></tr>
+<tr><td><span class="tag o">미응시</span></td><td>3주차 문법 평가 — 3명 아직 안 봄</td><td>예비고2 A</td><td class="n"><span class="btn l s">명단 보기</span></td></tr>
+<tr><td><span class="tag o">채점</span></td><td>조건 영작 '확인 필요' 답안 5개</td><td>예비고1</td><td class="n"><span class="btn l s">채점하기</span></td></tr>
+<tr class="hl"><td><span class="tag r">클리닉</span></td><td>김○○ · 관계대명사 클리닉 4차 · 개념 복습 안 함</td><td>예비고2 A</td><td class="n"><span class="btn l s">분석표</span></td></tr>
+<tr><td><span class="tag">강좌</span></td><td>수특 A(화) 6회차 과제 배정 전</td><td>고2</td><td class="n"><span class="btn l s">출제</span></td></tr>
+<tr><td><span class="tag g">완료</span></td><td>2주차 평가 전원 통과</td><td>예비고1</td><td class="n"><span class="btn l s">성적</span></td></tr></table></div>
+<div class="card"><h3>반별 이번 주</h3><table><tr><th>반</th><th>학생</th><th>평균</th><th>통과</th></tr><tr><td>예비고1</td><td class="n">8</td><td class="n">82</td><td class="n">7/8</td></tr><tr><td>예비고2 A</td><td class="n">6</td><td class="n">64</td><td class="n">3/6</td></tr><tr><td>예비고2 B</td><td class="n">5</td><td class="n">71</td><td class="n">4/5</td></tr><tr><td>고2</td><td class="n">7</td><td class="n">78</td><td class="n">6/7</td></tr></table>
+<h3 style="margin-top:20px">공지</h3><p class="sm mut">12/20 기말 대비 특강 · 12/24 휴강</p></div></div></div></div></div>
+
+<div class="cap">② 출제 — 3단 작업대 <small>조건 바(전체 폭) → 단원 트리 240 │ 문항 목록 │ 시험지 패널 320 (주 버튼: 반에 배정)</small></div>
+<div class="f"><div class="top"><img src="../../img/logo.png"><div class="search">문항 코드(Q-g123)·학생 이름 검색  /</div><div class="r"><span>2028 수능 D-340</span><b>선생님</b></div></div>
+<div class="body"><nav class="side"><h6>수업</h6><a>홈</a><a class="on">출제</a><a>시험지</a><a>채점·성적 <i>5</i></a><a>클리닉 <i>2</i></a><h6>관리</h6><a>학생</a><a>강좌</a><h6>자료</h6><a>문제은행</a><h6>설정</h6><a>설정</a></nav>
+<div class="main"><div class="ph"><div><small>출제 › 자동 출제</small><h1>출제</h1></div><span class="btn l">시험지 미리보기</span></div>
+<div class="tabs"><span class="on">자동 출제</span><span>문항 골라 출제</span><span>오답 재시험</span><span>독해 세트</span></div>
+<div class="card"><div class="filter"><span class="inp">반: 예비고2 A</span><span class="inp">문항 20</span><span class="inp">난이도: 반 수준에 맞춤</span><span class="inp">유형 5개</span><span class="sm mut" style="margin-left:8px">반 정답률 64% → 중 위주 · 이 반에 낸 문제 제외 · 약한 단원 가중</span><span class="btn" style="margin-left:auto">뽑기</span></div></div>
+<div class="three"><div class="card tree"><h3>단원 <span class="mut sm">2개 항목 · 40문항</span></h3>
+<div class="u"><span class="cb"></span>문장의 형식 <span class="mut">70</span></div><div class="u"><span class="cb"></span>시제 <span class="mut">39</span></div><div class="u"><span class="cb"></span>조동사 <span class="mut">34</span></div>
+<div class="u"><span class="cb on"></span>수동태 <span class="mut">40</span></div><div class="t"><span class="cb on"></span>수동태 19</div><div class="t"><span class="cb on"></span>4·5형식 수동태 21</div>
+<div class="u"><span class="cb half"></span>부정사 <span class="mut">80</span></div><div class="t"><span class="cb"></span>to부정사 용법 22</div><div class="t"><span class="cb on"></span>가주어 it 19</div><div class="t"><span class="cb"></span>…</div>
+<div class="u"><span class="cb"></span>동명사 <span class="mut">39</span></div><div class="u"><span class="cb"></span>분사 <span class="mut">77</span></div><div class="u"><span class="cb"></span>관계사 <span class="mut">88</span></div></div>
+<div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+<div class="card" style="flex:1"><h3>뽑은 문항 20 <span class="mut sm">하 4 · 중하 5 · 중 6 · 중상 3 · 상 2</span></h3><table><tr><td style="width:28px">1</td><td class="two"><b>그는 반 친구들에게 천재라고 불린다.</b><small>Q-g188 · 4·5형식 수동태 · 조건 영작 · ●●●○○</small></td><td style="width:70px"><span class="btn l s">바꾸기</span></td></tr><tr class="sel"><td style="width:28px">2</td><td class="two"><b>The problem should solve as soon as…</b><small>Q-g191 · 수동태 · 어법 수정 · ●●○○○</small></td><td style="width:70px"><span class="btn l s">바꾸기</span></td></tr><tr><td style="width:28px">3</td><td class="two"><b>Many of the species that were once…</b><small>Q-g418 · 수동태 · 어법 수정 · ●●●●○</small></td><td style="width:70px"><span class="btn l s">바꾸기</span></td></tr><tr><td style="width:28px">4</td><td class="two"><b>To learn a new language is not easy.</b><small>Q-g052 · 가주어 it · 문장 전환 · ●●○○○</small></td><td style="width:70px"><span class="btn l s">바꾸기</span></td></tr><tr><td style="width:28px">5</td><td class="two"><b>(1) This bridge ___ (build) in 1990.</b><small>Q-g203 · 4·5형식 수동태 · 빈칸 · ●○○○○</small></td><td style="width:70px"><span class="btn l s">바꾸기</span></td></tr></table></div></div>
+<div class="card" style="display:flex;flex-direction:column;gap:12px"><h3>시험지</h3><div class="inp" style="color:#151a26;font-weight:700">수동태·가주어 it 서술형 평가</div>
+<div class="sm">20문항 · 64점 · 예상 25분</div><div class="sm mut">난이도</div><div style="display:flex;gap:3px;height:10px"><i style="flex:4;background:#c7cbe8"></i><i style="flex:5;background:#9a9fd6"></i><i style="flex:6;background:#6a66d6"></i><i style="flex:3;background:#3d3a9e"></i><i style="flex:2;background:#252261"></i></div>
+<div class="sm mut">유형: 어법 6 · 빈칸 4 · 배열 3 · 전환 3 · 조건 4</div><div style="flex:1;border:1px dashed #d5dae5;border-radius:8px;padding:10px" class="sm mut">문항 순서 (끌어서 바꾸기)<br>1 Q-g188 · 2 Q-g191 · 3 Q-g418 …</div>
+<label class="sm"><span class="cb on"></span>맨 뒤 정답지</label><span class="btn l">인쇄 / PDF</span><span class="btn" style="justify-content:center">반에 배정</span></div></div></div></div></div>
+
+<div class="cap">③ 시험지 목록 + 서랍 <small>표(응시 n/m·평균) → 행 클릭 시 오른쪽 서랍 480</small></div>
+<div class="f rel"><div class="top"><img src="../../img/logo.png"><div class="search">문항 코드(Q-g123)·학생 이름 검색  /</div><div class="r"><b>선생님</b></div></div>
+<div class="body"><nav class="side"><h6>수업</h6><a>홈</a><a>출제</a><a class="on">시험지</a><a>채점·성적 <i>5</i></a><a>클리닉 <i>2</i></a><h6>관리</h6><a>학생</a><a>강좌</a><h6>자료</h6><a>문제은행</a><h6>설정</h6><a>설정</a></nav>
+<div class="main"><div class="ph"><div><small>시험지</small><h1>시험지</h1></div><span class="btn">+ 새 시험 출제</span></div>
+<div class="filter"><span class="inp" style="width:280px">시험명 검색</span><span class="inp">반 전체</span><span class="inp">최근 1개월</span><span class="mut sm" style="margin-left:auto">12개</span></div>
+<div class="card" style="padding:0"><table><tr><th>코드</th><th>시험명</th><th>반</th><th>문항</th><th>출제일</th><th>응시</th><th>평균</th><th>상태</th><th>인쇄</th></tr>
+<tr class="sel"><td>T-0412</td><td><b>3주차 문법 평가</b></td><td>예비고2 A</td><td class="n">20</td><td>12.10</td><td class="n">3/6</td><td class="n">64</td><td><span class="tag o">진행 중</span></td><td><span class="btn l s">문제지</span> <span class="btn l s">정답지</span></td></tr>
+<tr><td>T-0411</td><td>3주차 문법 평가</td><td>예비고1</td><td class="n">20</td><td>12.10</td><td class="n">8/8</td><td class="n">82</td><td><span class="tag g">마감</span></td><td><span class="btn l s">문제지</span> <span class="btn l s">정답지</span></td></tr>
+<tr><td>T-0405</td><td>수특 A 6강 독해 세트</td><td>고2</td><td class="n">12</td><td>12.08</td><td class="n">6/7</td><td class="n">78</td><td><span class="tag o">진행 중</span></td><td><span class="btn l s">문제지</span> <span class="btn l s">정답지</span></td></tr>
+<tr><td>T-0398</td><td>2주차 문법 평가</td><td>예비고2 B</td><td class="n">20</td><td>12.03</td><td class="n">5/5</td><td class="n">71</td><td><span class="tag g">마감</span></td><td><span class="btn l s">문제지</span> <span class="btn l s">정답지</span></td></tr></table></div></div></div>
+<div class="dim"></div><div class="drawer"><div class="ph"><div><small>T-0412 · 예비고2 A · 12.10</small><h1 style="font-size:20px">3주차 문법 평가</h1></div><span class="mut">✕</span></div>
+<div class="kpis" style="grid-template-columns:repeat(3,1fr);gap:10px"><div class="card" style="padding:10px 12px"><span>응시</span><b style="font-size:22px">3/6</b></div><div class="card" style="padding:10px 12px"><span>평균</span><b style="font-size:22px">64</b></div><div class="card" style="padding:10px 12px"><span>클리닉</span><b style="font-size:22px">2</b></div></div>
+<h3 style="margin:4px 0 0">미응시</h3><p class="sm" style="margin:0">김○○ · 이○○ · 박○○ <span class="btn l s">알림 문구 복사</span></p>
+<h3 style="margin:4px 0 0">문항별 정답률 (낮은 순)</h3><table><tr><td>7 관계대명사 what</td><td style="width:140px"><div class="bar"><i style="width:20%;background:#f08c1a"></i></div></td><td class="n">20%</td></tr><tr><td>12 수동태</td><td><div class="bar"><i style="width:40%;background:#f08c1a"></i></div></td><td class="n">40%</td></tr><tr><td>3 가주어 it</td><td><div class="bar"><i style="width:67%"></i></div></td><td class="n">67%</td></tr></table>
+<div style="margin-top:auto;display:flex;gap:8px"><span class="btn">채점·성적 보기</span><span class="btn l">다시 배정</span><span class="btn l">복사해서 새로</span></div></div></div>
+
+<div class="cap">④ 클리닉 현황 (새 화면) <small>차수·남은 문항·개념 복습 · 3차 이상 주황 줄 · 메뉴 배지</small></div>
+<div class="f"><div class="top"><img src="../../img/logo.png"><div class="search">문항 코드(Q-g123)·학생 이름 검색  /</div><div class="r"><b>선생님</b></div></div>
+<div class="body"><nav class="side"><h6>수업</h6><a>홈</a><a>출제</a><a>시험지</a><a>채점·성적 <i>5</i></a><a class="on">클리닉 <i>2</i></a><h6>관리</h6><a>학생</a><a>강좌</a><h6>자료</h6><a>문제은행</a><h6>설정</h6><a>설정</a></nav>
+<div class="main"><div class="ph"><div><small>클리닉</small><h1>오답 클리닉</h1></div><span class="btn l">반 오답으로 재시험 만들기</span></div>
+<div class="tabs"><span class="on">진행 중 7</span><span>3차 이상 2</span><span>끝남 31</span></div>
+<div class="card" style="padding:0"><table><tr><th>학생</th><th>반</th><th>원래 시험</th><th>차수</th><th>점수 흐름</th><th>남은 문항</th><th>개념 복습</th><th>마지막 응시</th><th></th></tr>
+<tr class="hl"><td><b>김○○</b></td><td>예비고2 A</td><td>3주차 문법 평가</td><td class="n"><b>4차</b></td><td><div class="flow"><b>35%</b>→<b>50%</b>→<b>50%</b></div></td><td class="n">2</td><td><span class="tag r">안 함</span></td><td>12.12</td><td><span class="btn l s">분석표</span></td></tr>
+<tr class="hl"><td><b>최○○</b></td><td>예비고1</td><td>2주차 문법 평가</td><td class="n"><b>3차</b></td><td><div class="flow"><b>55%</b>→<b>67%</b></div></td><td class="n">1</td><td><span class="tag g">완료</span></td><td>12.11</td><td><span class="btn l s">분석표</span></td></tr>
+<tr><td>이○○</td><td>예비고2 A</td><td>3주차 문법 평가</td><td class="n">2차</td><td><div class="flow"><b>60%</b></div></td><td class="n">3</td><td class="mut ell">—</td><td>12.11</td><td><span class="btn l s">분석표</span></td></tr>
+<tr><td>박○○</td><td>고2</td><td>수특 A 6강</td><td class="n">1차</td><td><div class="flow"><b>70%</b></div></td><td class="n">4</td><td class="mut ell">—</td><td>12.09</td><td><span class="btn l s">분석표</span></td></tr>
+<tr><td>정○○</td><td>예비고2 B</td><td>2주차 문법 평가</td><td class="n">2차</td><td><div class="flow"><b>75%</b>→<b class="ok">100%</b></div></td><td class="n">0</td><td class="mut ell">—</td><td>12.08</td><td><span class="btn l s">분석표</span></td></tr></table></div>
+<p class="sm mut">계속 틀리는 항목: 관계대명사 what(4명) · 4·5형식 수동태(3명) → [이 항목으로 보충 시험 출제]</p></div></div></div>
+
+<div class="cap">⑤ 학생 응시 화면 (PC) <small>왼쪽 번호판 고정 · 가운데 문제 · 위쪽 진행·제출</small></div>
+<div class="f"><div class="top"><img src="../../img/logo.png"><div class="r" style="margin-left:auto"><b>김○○ (예비고2 A)</b><span>로그아웃</span></div></div>
+<div class="body" style="grid-template-columns:232px 1fr"><nav class="side"><a>홈</a><a class="on">시험</a><a>연습</a><a>오답노트</a><a>내 기록</a><h6>3주차 문법 평가</h6><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:6px 10px">
+<span style="background:#fff;color:#252261;border-radius:6px;text-align:center;font-weight:700">1</span><span style="background:#fff;color:#252261;border-radius:6px;text-align:center;font-weight:700">2</span><span style="border:2px solid #fff;border-radius:6px;text-align:center;color:#fff;font-weight:700">3</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">4</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">5</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">6</span><span style="border:1px solid #f08c1a;color:#f08c1a;border-radius:6px;text-align:center">7</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">8</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">9</span><span style="border:1px solid #5a6380;border-radius:6px;text-align:center">10</span></div><p class="sm" style="padding:0 12px">푼 문항 2/20 · 나중에 보기 1</p></nav>
+<div class="main"><div class="ph"><div><small>시험 › 3주차 문법 평가 · 20문항 64점</small><h1>3번 · 어법 수정 · 3점</h1></div><div style="display:flex;gap:8px"><span class="btn l">← 이전</span><span class="btn l">나중에 보기</span><span class="btn l">다음 →</span><span class="btn">제출하기</span></div></div>
+<div class="card" style="max-width:900px;flex:1"><p style="font-size:17px;font-weight:700;margin-top:0">다음 문장에서 어법상 틀린 부분을 찾아 바르게 고치시오.</p><div style="border:1px solid #e3e7ef;border-radius:10px;padding:16px 18px;font-size:18px;background:#fafbfd">Many of the species that were once common in this area have disappeared because their habitats have destroyed.</div>
+<p style="margin:20px 0 6px;font-weight:700">틀린 부분</p><div class="inp" style="height:44px">have destroyed</div><p style="margin:16px 0 6px;font-weight:700">고친 표현</p><div class="inp" style="height:44px;color:#9aa2b4">답을 쓰세요</div><p class="sm mut" style="margin-top:18px">← → 키로 문항 이동 · 답은 자동 저장</p></div></div></div></div>
+<div style="height:60px"></div>
+</body></html>
