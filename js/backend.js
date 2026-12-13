@@ -8,6 +8,7 @@
  *   listTests() · saveTest(t) · deleteTest(id)
  *   submitResult(res) · listResults(testId) · resetResult(testId, uid)
  *   listUsers() · classes() · createStudents(list)
+ *   listCourses() · saveCourse(c) · deleteCourse(id) · attemptsOf(uid)   (강좌 커리큘럼)
  */
 (function (root) {
   const CFG = root.GQ_CONFIG || { backend: 'local' };
@@ -22,7 +23,7 @@
 
   /* ======================= 로컬 ======================= */
   function Local() {
-    const LOCAL_TESTS = 'gq.tests.local.v1';
+    const LOCAL_TESTS = 'gq.tests.local.v1', LOCAL_COURSES = 'gq.courses.local.v1';
     let me = null, store = null, baseTests = [];
     const L = Auth.local;
     return {
@@ -67,7 +68,11 @@
       },
       async listUsers() { return Auth.users(); },
       async classes() { return Auth.classes(); },
-      async createStudents() { throw new BackendError('서버 모드에서만 화면에서 계정을 만들 수 있습니다. 로컬 모드는 tools/roster.js를 쓰세요.', 'unsupported'); }
+      async createStudents() { throw new BackendError('서버 모드에서만 화면에서 계정을 만들 수 있습니다. 로컬 모드는 tools/roster.js를 쓰세요.', 'unsupported'); },
+      async listCourses() { return L.get(LOCAL_COURSES, []) || []; },
+      async saveCourse(c) { const list = (L.get(LOCAL_COURSES, []) || []).filter(x => x.id !== c.id); list.push(c); L.set(LOCAL_COURSES, list); },
+      async deleteCourse(id) { L.set(LOCAL_COURSES, (L.get(LOCAL_COURSES, []) || []).filter(x => x.id !== id)); },
+      async attemptsOf(uid) { const a = Auth.store(uid).get('attempts', {}) || {}; return a; }
     };
   }
 
@@ -255,6 +260,15 @@
       },
       async saveTest(t) { await setDoc(`tests/${t.id}`, { title: t.title, classes: t.classes, questions: t.questions, created: t.created }); },
       async deleteTest(id) { await delDoc(`tests/${id}`); },
+      async listCourses() {
+        return (await listDocs('courses')).map(d => { const x = docData(d); return { ...json(x.plan, {}), id: docId(d), name: x.name, classes: x.classes || [], created: x.created || '' }; });
+      },
+      async saveCourse(c) {
+        const { id, name, classes, created, ...plan } = c;
+        await setDoc(`courses/${id}`, { name, classes, created, plan: JSON.stringify(plan) });
+      },
+      async deleteCourse(id) { await delDoc(`courses/${id}`); },
+      async attemptsOf(uid) { const d = await getDoc(`userdata/${uid}`); return d ? json(docData(d).attempts, {}) : {}; },
       async submitResult(res) {
         const rid = `${res.testId}__${tok.uid}`;
         try {

@@ -9,7 +9,7 @@ const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', conditio
 const LEVELS = { 1: '기본', 2: '중급', 3: '심화' };
 const STATUS = { correct: '정답', wrong: '오답', review: '확인 필요' };
 const LONG = new Set(['arrange', 'condition', 'transform']);
-const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'results', 'students', 'admin'] };
+const VIEWS = { student: ['bank', 'exam', 'notes'], teacher: ['bank', 'assign', 'courses', 'results', 'students', 'admin'] };
 // 유형 아이콘 (선 아이콘, 글자색을 따라감)
 const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICONS = {
@@ -20,7 +20,7 @@ const ICONS = {
   transform: svg('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
   blank: svg('<path d="M4 16h5M15 16h5"/><rect x="10" y="12" width="4" height="6" rx="1" stroke-dasharray="2 2"/><path d="M4 8h16"/>')
 };
-const ALL_VIEWS = ['bank', 'exam', 'notes', 'assign', 'results', 'students', 'admin'];
+const ALL_VIEWS = ['bank', 'exam', 'notes', 'assign', 'courses', 'results', 'students', 'admin'];
 
 /* ---------- 공통 ---------- */
 const $ = s => document.querySelector(s);
@@ -114,6 +114,7 @@ function sanitizeTests(list, source) {
 /* ---------- 상태 ---------- */
 let base = [], tests = [], people = [];   // people: 선생님이 보는 계정 목록
 let user = null;
+let courses = [], courseErr = '', hw = null;   // 강좌 커리큘럼, 지금 푸는 과제 회차
 let studyLog = {};   // 날짜별 푼 문제 수 { 'YYYY-MM-DD': n } — attempts._log로 함께 저장
 let custom = [], attempts = {}, cart = [], results = {}, drafts = {}, selfTest = null;
 let typeFilter = '', loadError = false;
@@ -143,7 +144,11 @@ async function loadUserData() {
   results = Object.fromEntries(arr(d.results).filter(r => r && r.testId).map(r => [r.testId, r]));
   tests = sanitizeTests(await Backend.listTests(), '시험');
   people = isTeacher() ? await Backend.listUsers() : [];
+  courseErr = '';
+  try { courses = (await Backend.listCourses()).filter(c => Array.isArray(c.sessions)); }
+  catch (e) { courses = []; courseErr = e.message || String(e); }
 }
+const myCourses = () => courses.filter(c => c.classes.includes(user.class) || c.classes.includes('전체'));
 const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog });
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const saveCart = () => Backend.saveMine('cart', cart);
@@ -229,6 +234,7 @@ function fillFilters() {
 }
 
 function filtered() {
+  if (hw) return hw.q.map(byId).filter(Boolean);
   const q = $('#q').value.trim().toLowerCase(), tp = $('#fTopic').value, lv = $('#fLevel').value;
   return all().filter(x =>
     (!typeFilter || x.type === typeFilter) && (!tp || x.topic === tp) && (!lv || String(x.level) === lv) &&
@@ -240,6 +246,7 @@ function renderList() {
   $('#resultCount').textContent = `${list.length}문항`;
   $('#listHint').textContent = isTeacher() ? '담기를 눌러 시험지를 만드세요' : '담은 문제로 시험을 볼 수 있어요';
   $('#list').innerHTML = list.length ? list.map(q => itemHTML(q)).join('') : '<li class="empty">조건에 맞는 문제가 없습니다.</li>';
+  renderHwBar();
   if (!currentId || !byId(currentId)) select(list[0]?.id, false);
 }
 
@@ -263,34 +270,199 @@ function renderHero() {
     const n = cart.filter(byId).length;
     title = n ? `담은 <b>${n}문항</b>으로<br>시험을 만들 수 있어요` : '오늘 수업 준비,<br><b>여기서 한 번에</b>';
     lead = `배정한 시험 ${tests.length}개 · 학생 ${students().length}명. 문제를 담아 분반에 배정하고, 성적은 자동으로 모입니다.`;
-    cta.push(['#assign', n ? `담은 ${n}문항으로 시험 출제` : '시험 출제하기', true], ['#results', '성적 보기'], ['#students', '학생 관리']);
+    cta.push(['#assign', n ? `담은 ${n}문항으로 시험 출제` : '시험 출제하기', true], ['#courses', '강좌 관리'], ['#results', '성적 보기']);
   } else {
     $('#heroHello').textContent = `${user.class ? `${user.class} ` : ''}${user.name}님, ${greet}`;
     const todo = myTests().filter(t => !results[t.id] && testQs(t).length).length;
     const wrong = Object.keys(attempts).filter(id => byId(id) && attempts[id].status !== 'correct').length;
     const done = Object.keys(attempts).filter(byId).length;
-    if (todo) { title = `배정된 시험이<br><b>${todo}개</b> 기다리고 있어요`; lead = '한 번에 제출하면 바로 채점되고 성적표가 나옵니다.'; }
+    const hwLeft = myCourses().map(c => Curriculum.progress(c, attempts)).flatMap(p => [p.today, ...p.overdue]).filter(s => s && s.done < s.n);
+    if (hwLeft.length) { const left = hwLeft.reduce((a, s) => a + s.n - s.done, 0); title = `오늘 과제<br><b>${left}문항</b> 남았어요`; lead = '과제를 다 풀면 산 그림이 정상에 한 걸음 더 가까워집니다.'; }
+    else if (todo) { title = `배정된 시험이<br><b>${todo}개</b> 기다리고 있어요`; lead = '한 번에 제출하면 바로 채점되고 성적표가 나옵니다.'; }
     else if (wrong) { title = `오답 <b>${wrong}개</b>,<br>오늘 정복해 볼까요?`; lead = '틀린 문제는 비슷한 문제로 한 번 더 연습하면 오래 갑니다.'; }
     else if (!done) { title = '첫 문제부터<br><b>바로 채점</b>받아 보세요'; lead = '어법 수정부터 조건 영작까지, 내신 서술형을 유형별로 풉니다.'; }
     else { title = '오늘도 한 문제씩,<br><b>정상까지</b>'; lead = `지금까지 ${done}문제를 풀었어요. 아래 바로 풀기로 이어 가세요.`; }
-    if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, true]);
+    if (hwLeft.length) { const s0 = hwLeft[0], c0 = myCourses().find(c => c.sessions.some(x => x === s0 || (x.no === s0.no && x.date === s0.date))); if (c0) cta.push([`hw:${c0.id}:${s0.no}`, `${s0.no}회차 과제 풀기 (${s0.done}/${s0.n})`, true]); }
+    if (todo) cta.push(['#exam', `배정된 시험 ${todo}개 응시하기`, !hwLeft.length]);
     if (wrong) cta.push(['#notes', `오답 ${wrong}개 다시 풀기`, !todo]);
   }
   $('#heroTitle').innerHTML = title;
   $('#heroLead').textContent = lead;
   $('#heroDday').innerHTML = $('#dday').innerHTML;
   // 학생: 등산가가 '푼 문제 / 전체'만큼 오름. 선생님: 정상까지
-  const total = all().length, solved = Object.keys(attempts).filter(byId).length;
+  let total = all().length, solved = Object.keys(attempts).filter(byId).length, unit = '정복';
+  if (!isTeacher() && myCourses().length) {   // 강좌가 있으면 산 = 강좌 전체 진도
+    const prs = myCourses().map(c => Curriculum.progress(c, attempts));
+    total = prs.reduce((a, p) => a + p.total, 0); solved = prs.reduce((a, p) => a + p.done, 0); unit = '강좌 진도';
+  }
   const prog = isTeacher() ? 1 : Math.max(.05, Math.min(1, total ? solved / total : 0));
   $('#pkMove').setAttribute('keyPoints', `0;0;${prog.toFixed(3)}`);
-  $('#heroChip2').textContent = isTeacher() ? '+3점' : `${solved} / ${total} 정복`;
+  $('#heroChip2').textContent = isTeacher() ? '+3점' : unit === '정복' ? `${solved} / ${total} 정복` : `${unit} ${pct(solved, total)}%`;
   // 첫 화면에 올 때마다 '정상 오르기' 그림을 처음부터
   const svg = document.querySelector('.peak');
   try { svg.setCurrentTime(0); svg.unpauseAnimations(); } catch {}
   renderBoard();
-  if (!isTeacher()) renderGrowth();
-  $('#heroCta').innerHTML = cta.map(([href, label, main]) => `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
+  if (!isTeacher()) { renderGrowth(); renderToday(); }
+  $('#heroCta').innerHTML = cta.map(([href, label, main]) => href.startsWith('hw:')
+    ? `<button type="button" class="btn ${main ? 'white' : 'ghost'}" data-hw="${esc(href.slice(3))}">${esc(label)} →</button>`
+    : `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
 }
+
+/* ===== 강좌 과제 (학생) ===== */
+const md = d => { const x = Curriculum.parse(d); return `${x.getMonth() + 1}/${x.getDate()}(${'일월화수목금토'[x.getDay()]})`; };
+function renderToday() {
+  const box = $('#hwToday'), cs = myCourses();
+  box.hidden = !cs.length;
+  if (!cs.length) { box.innerHTML = ''; return; }
+  box.innerHTML = cs.map(c => {
+    const p = Curriculum.progress(c, attempts);
+    const t = p.today, od = p.overdue.filter(s => !t || s.no !== t.no);
+    const todayRow = t
+      ? `<div class="hw-row"><div><b>오늘 ${t.no}회차</b> <span class="muted">${t.done} / ${t.n}문항</span></div>${t.done >= t.n ? '<span class="hw-done">완료 ✓</span>' : `<button type="button" class="btn sm" data-hw="${esc(c.id)}:${t.no}">${t.done ? '이어 풀기' : '과제 풀기'}</button>`}</div>
+         <div class="hw-bar-in"><i style="width:${pct(t.done, t.n)}%"></i></div>`
+      : `<div class="hw-row"><div class="muted">오늘은 과제가 없어요${p.next ? ` · 다음 ${md(p.next.date)} ${p.next.no}회차` : ' · 강좌가 끝났어요'}</div></div>`;
+    const late = od.length ? `<div class="hw-late">밀린 과제 ${od.map(s => `<button type="button" class="chip-btn" data-hw="${esc(c.id)}:${s.no}">${s.no}회차 ${s.done}/${s.n}</button>`).join('')}</div>` : '';
+    return `<div class="hw-course"><div class="hw-name"><span class="b-tag">강좌</span> ${esc(c.name)}</div>${todayRow}${late}
+      <div class="hw-total"><span>강좌 진도 <b>${pct(p.done, p.total)}%</b></span><span class="muted">${p.done} / ${p.total}문항 · ${p.sessions.length}회 중 ${p.finished}회 완료</span></div>
+      <div class="hw-bar-in total"><i style="width:${pct(p.done, p.total)}%"></i></div></div>`;
+  }).join('');
+}
+function startHw(cid, no) {
+  const c = courses.find(x => x.id === cid), s = c?.sessions.find(x => x.no === Number(no));
+  if (!s) return;
+  hw = { cid, no: s.no, name: c.name, date: s.date, q: s.q.filter(byId) };
+  typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = '';
+  const from = Curriculum.parse(s.date).getTime();
+  const first = hw.q.find(id => !(attempts[id] && attempts[id].at >= from)) || hw.q[0];
+  if (location.hash !== '#bank') history.replaceState(null, '', '#bank');
+  currentId = first; route(); select(first, false);
+  requestAnimationFrame(() => $('#hwBar').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+}
+function renderHwBar() {
+  const bar = $('#hwBar');
+  document.body.classList.toggle('hw-on', !!hw);
+  bar.hidden = !hw;
+  if (!hw) return;
+  const done = Curriculum.sessionDone({ date: hw.date, q: hw.q }, attempts);
+  bar.innerHTML = `<div><span class="b-tag">과제</span> <b>${esc(hw.name)} · ${hw.no}회차</b> <span class="muted">${md(hw.date)}</span></div>
+    <div class="hw-bar-in"><i style="width:${pct(done, hw.q.length)}%"></i></div>
+    <div class="hw-meta"><b>${done} / ${hw.q.length}</b>${done >= hw.q.length ? ' 완료! 🎉' : '문항'}<button type="button" class="btn line sm" id="hwExit">전체 문제로</button></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-hw]'); if (!b) return;
+  const [cid, no] = b.dataset.hw.split(':'); startHw(cid, no);
+});
+document.addEventListener('click', e => { if (e.target.id === 'hwExit') { hw = null; renderList(); renderHero(); } });
+
+/* ===== 강좌 관리 (선생님) ===== */
+const nextMonday = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return Curriculum.key(d); };
+function courseOpts() {
+  const vals = name => [...document.querySelectorAll(`#courseForm input[name=${name}]:checked`)].map(x => x.value);
+  return { start: $('#cStart').value, weeks: Number($('#cWeeks').value), per: Number($('#cPer').value),
+    days: vals('cday').map(Number), levels: vals('clv').map(Number), types: vals('ctype'), topics: topicPick.slice() };
+}
+let topicPick = [];
+function renderCourses() {
+  $('#courseWarn').hidden = !courseErr;
+  $('#courseWarn').textContent = courseErr ? `강좌를 불러오지 못했습니다: ${courseErr} — Firebase 보안 규칙을 새 버전으로 게시했는지 확인해 주세요 (README '보안 규칙').` : '';
+  if (!$('#cStart').value) {
+    $('#cStart').value = nextMonday();
+    $('#cDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<label class="check box-opt"><input type="checkbox" name="cday" value="${d}"${d === 1 || d === 4 ? ' checked' : ''}> ${'일월화수목금토'[d]}</label>`).join('');
+    $('#cLevels').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<label class="check box-opt"><input type="checkbox" name="clv" value="${k}" checked> ${v}</label>`).join('');
+    $('#cTypes').innerHTML = Object.entries(TYPES).map(([k, v]) => `<label class="check box-opt"><input type="checkbox" name="ctype" value="${k}" checked> ${v}</label>`).join('');
+  }
+  const cls = classList();
+  const keep = new Set([...document.querySelectorAll('#cClasses input:checked')].map(x => x.value));
+  $('#cClasses').innerHTML = cls.length ? cls.map(c => `<label class="check box-opt"><input type="checkbox" name="ccls" value="${esc(c)}"${keep.has(c) ? ' checked' : ''}> ${esc(c)}</label>`).join('') : '<p class="muted">학생 관리에서 분반이 있는 학생을 먼저 추가하세요.</p>';
+  const topics = [...new Set(all().map(q => q.topic))];
+  $('#cTopics').innerHTML = topics.map(t => { const i = topicPick.indexOf(t); return `<label class="check box-opt"><input type="checkbox" name="ctopic" value="${esc(t)}"${i >= 0 ? ' checked' : ''}> ${i >= 0 ? `<b>${i + 1}</b> ` : ''}${esc(t)}</label>`; }).join('');
+  coursePreview();
+  renderCourseList();
+}
+function coursePreview() {
+  const o = courseOpts();
+  const p = Curriculum.plan(all(), o, 'preview');
+  const ds = p.sessions;
+  $('#cPreview').innerHTML = !ds.length ? '<span class="muted">요일을 하나 이상 고르세요.</span>'
+    : `<b>총 ${ds.length}회 · ${p.need}문항</b> <span class="muted">${md(ds[0].date)} ~ ${md(ds[ds.length - 1].date)}</span>`
+      + (o.per > p.pool ? `<p class="warn-txt">조건에 맞는 문제가 ${p.pool}문항뿐이라 회당 ${p.pool}문항으로 줄어듭니다.</p>` : '')
+      + (p.repeats ? `<p class="warn-txt">조건에 맞는 문제은행 ${p.pool}문항 → ${p.repeats}문항은 앞 회차 문제가 다시 나옵니다. 문제은행을 늘린 뒤 '다시 구성'을 누르면 앞으로의 회차에 새 문제가 반영됩니다.</p>` : '<p class="ok-txt">겹치는 문제 없이 구성됩니다.</p>');
+}
+function renderCourseList() {
+  const today = Curriculum.key(new Date());
+  $('#courseList').innerHTML = courses.length ? courses.slice().sort((a, b) => String(b.created).localeCompare(String(a.created))).map(c => {
+    const ss = c.sessions, cur = ss.filter(s => s.date <= today).length;
+    return `<article class="card course" data-cid="${esc(c.id)}">
+      <div class="course-head"><div><h2>${esc(c.name)}</h2><div class="tags">${c.classes.map(x => `<span class="tag t">${esc(x)}</span>`).join('')}<span class="tag">주 ${c.days.length}회 · 회당 ${c.per}문항 · ${c.weeks}주</span><span class="tag">${ss.length ? `${md(ss[0].date)} ~ ${md(ss[ss.length - 1].date)}` : ''}</span></div></div>
+      <div class="actions"><button type="button" class="btn line sm" data-c-rebuild="${esc(c.id)}">다시 구성</button><button type="button" class="btn line sm" data-c-del="${esc(c.id)}">삭제</button></div></div>
+      <p class="muted">${cur}/${ss.length}회차 진행 · 총 ${ss.reduce((a, s) => a + s.q.length, 0)}문항</p>
+      <details class="c-detail" data-c-load="${esc(c.id)}"><summary>학생별 과제 현황 보기</summary><div class="c-stat">불러오는 중…</div></details>
+    </article>`;
+  }).join('') : '<div class="card empty">아직 만든 강좌가 없습니다. 왼쪽에서 첫 강좌를 만들어 보세요.</div>';
+}
+async function loadCourseStat(c, el) {
+  const today = Curriculum.key(new Date());
+  const who = students().filter(u => c.classes.includes(u.class) || c.classes.includes('전체'));
+  if (!who.length) { el.innerHTML = '<p class="muted">이 강좌 분반에 학생이 없습니다.</p>'; return; }
+  let rows;
+  try { rows = await Promise.all(who.map(async u => ({ u, p: Curriculum.progress(c, await Backend.attemptsOf(uidOf(u))) }))); }
+  catch (e) { el.innerHTML = `<p class="fail">${esc(e.message)} — 보안 규칙을 새 버전으로 게시했는지 확인해 주세요.</p>`; return; }
+  const open = c.sessions.filter(s => s.date <= today);
+  rows.sort((a, b) => b.p.done - a.p.done);
+  el.innerHTML = `<table class="tbl c-tbl"><thead><tr><th>학생</th><th>분반</th><th>오늘</th><th>밀린 회차</th><th>강좌 진도</th></tr></thead><tbody>${rows.map(({ u, p }) => `<tr>
+    <td><b>${esc(u.name)}</b></td><td>${esc(u.class)}</td>
+    <td>${p.today ? `${p.today.done}/${p.today.n}` : '-'}</td>
+    <td class="${p.overdue.length ? 'fail' : ''}">${p.overdue.length ? p.overdue.map(s => s.no).join(', ') : '없음'}</td>
+    <td><div class="mini-bar"><i style="width:${pct(p.done, p.total)}%"></i></div> ${pct(p.done, p.total)}%</td></tr>`).join('')}</tbody></table>
+    <p class="muted">지금까지 열린 ${open.length}회차 기준. 과제일 이후에 푼 문제만 완료로 셉니다.</p>`;
+}
+$('#courseForm').addEventListener('input', e => {
+  if (e.target.name === 'ctopic') {
+    const t = e.target.value; topicPick = e.target.checked ? [...topicPick.filter(x => x !== t), t] : topicPick.filter(x => x !== t);
+    renderCourses(); return;
+  }
+  coursePreview();
+});
+$('#courseForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const o = courseOpts(), name = $('#cName').value.trim();
+  const classes = [...document.querySelectorAll('#cClasses input:checked')].map(x => x.value);
+  const msg = $('#courseMsg');
+  if (!classes.length) { msg.textContent = '분반을 하나 이상 고르세요.'; return; }
+  if (!o.days.length) { msg.textContent = '요일을 하나 이상 고르세요.'; return; }
+  const id = 'c' + Date.now().toString(36);
+  const p = Curriculum.plan(all(), o, id);
+  if (!p.sessions.length || !p.sessions[0].q.length) { msg.textContent = '조건에 맞는 문제가 없습니다. 난이도·유형을 넓혀 주세요.'; return; }
+  const c = { id, name, classes, created: new Date().toISOString(), ...o, sessions: p.sessions };
+  try { await Backend.saveCourse(c); } catch (err) { msg.textContent = `저장하지 못했습니다: ${err.message}`; return; }
+  courses.push(c); courseErr = '';
+  msg.textContent = `'${name}' ${p.sessions.length}회차 과제를 ${classes.join(', ')}에 배정했습니다.`;
+  $('#cName').value = '';
+  renderCourses();
+});
+$('#courseList').addEventListener('click', async e => {
+  const del = e.target.closest('[data-c-del]'), rb = e.target.closest('[data-c-rebuild]');
+  if (del) {
+    const c = courses.find(x => x.id === del.dataset.cDel);
+    if (!c || !(await ask(`'${c.name}' 강좌를 삭제할까요? 학생 화면의 과제도 사라집니다. 학생 풀이 기록은 남습니다.`, '삭제'))) return;
+    try { await Backend.deleteCourse(c.id); } catch (err) { toast(`삭제하지 못했습니다: ${err.message}`); return; }
+    courses = courses.filter(x => x.id !== c.id); renderCourses();
+  }
+  if (rb) {
+    const c = courses.find(x => x.id === rb.dataset.cRebuild); if (!c) return;
+    if (!(await ask(`'${c.name}'의 앞으로 남은 회차 과제를 지금 문제은행으로 다시 구성할까요? 이미 지난 회차는 그대로 둡니다.`, '다시 구성'))) return;
+    const today = Curriculum.key(new Date());
+    const p = Curriculum.plan(all(), c, c.id + ':' + Date.now());
+    const sessions = c.sessions.map(s => s.date <= today ? s : (p.sessions.find(x => x.no === s.no) || s));
+    const nc = { ...c, sessions };
+    try { await Backend.saveCourse(nc); } catch (err) { toast(`저장하지 못했습니다: ${err.message}`); return; }
+    courses = courses.map(x => x.id === c.id ? nc : x); renderCourses();
+  }
+});
+$('#courseList').addEventListener('toggle', e => {
+  const d = e.target.closest?.('details[data-c-load]'); if (!d || !d.open) return;
+  const c = courses.find(x => x.id === d.dataset.cLoad); if (c) loadCourseStat(c, d.querySelector('.c-stat'));
+}, true);
 
 /* 내 학습 기록: 최근 14일, 하루 한 칸에 푼 문제만큼 블록이 쌓임 */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -396,7 +568,7 @@ function submitAnswer() {
   const r = Grader.gradeQuestion(q, answers);
   recordAttempt(q, r); saveAttempts();
   renderResult(q, answers, r);
-  refreshBadges(); renderHero();
+  refreshBadges(); renderHero(); renderHwBar();
   const tags = document.querySelector(`#list .item[data-id="${CSS.escape(q.id)}"] .tags`);
   if (tags) { tags.querySelector('.st')?.remove(); tags.insertAdjacentHTML('beforeend', statusMark(q.id)); }
   $('#result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -867,7 +1039,7 @@ function route() {
   $('#hero').hidden = v !== 'bank';
   document.querySelectorAll('.tabbar [data-tab]').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
+  ({ bank: () => { renderHero(); renderList(); }, exam: renderExamHome, notes: renderNotes, assign: renderAssign, courses: renderCourses, results: renderResults, students: renderStudents, admin: renderCustom })[v]();
 }
 
 function goSolve(id, from = null) {
@@ -896,7 +1068,7 @@ async function enter(profile) {
 }
 
 function showLogin(msg = '') {
-  user = null; attempts = {}; studyLog = {}; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
+  user = null; attempts = {}; studyLog = {}; courses = []; hw = null; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
   $('#loginForm').reset();
   $('#loginMsg').textContent = msg;
