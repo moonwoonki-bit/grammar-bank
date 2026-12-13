@@ -78,6 +78,17 @@
   }
 
   function gradeQuestion(q, answers) {
+    const max = q.points || 1;
+    // 독해 객관식: 정답 번호 하나
+    if (q.format === 'choice') {
+      const a = String((answers || [])[0] ?? '').trim(), ok = a !== '' && a === String(q.answer);
+      return { status: ok ? 'correct' : 'wrong', fields: [{ status: a ? (ok ? 'correct' : 'wrong') : 'empty', checks: [], points: ok ? 1 : 0 }], score: ok ? max : 0, max };
+    }
+    // 우리말 쓰기 등: 자동 채점 없이 선생님 확인
+    if (q.manual) {
+      const fields = q.fields.map((f, i) => ({ status: String((answers || [])[i] ?? '').trim() ? 'review' : 'empty', checks: [], points: 0 }));
+      return { status: fields.every(f => f.status === 'review') ? 'review' : 'wrong', fields, score: 0, max };
+    }
     const fields = q.fields.map((f, i) => gradeField(f, answers[i]));
     const correct = fields.filter(f => f.status === 'correct').length;
     let status = 'wrong';

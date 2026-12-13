@@ -76,7 +76,16 @@
       async attemptsOf(uid) { const a = Auth.store(uid).get('attempts', {}) || {}; return a; },
       async listNotices() { return L.get(LOCAL_NOTICES, []) || []; },
       async saveNotice(n) { const list = (L.get(LOCAL_NOTICES, []) || []).filter(x => x.id !== n.id); list.push(n); L.set(LOCAL_NOTICES, list); },
-      async deleteNotice(id) { L.set(LOCAL_NOTICES, (L.get(LOCAL_NOTICES, []) || []).filter(x => x.id !== id)); }
+      async deleteNotice(id) { L.set(LOCAL_NOTICES, (L.get(LOCAL_NOTICES, []) || []).filter(x => x.id !== id)); },
+      async listReading() { const b = L.get('gq.reading.v1', null) || {}; return { passages: b.passages || [], questions: b.questions || [] }; },
+      async saveReading({ passages = [], questions = [] }) {
+        const b = await this.listReading(), up = (list, add) => [...list.filter(x => !add.some(y => y.id === x.id)), ...add];
+        L.set('gq.reading.v1', { passages: up(b.passages, passages), questions: up(b.questions, questions) });
+      },
+      async deleteReading(kind, id) { const b = await this.listReading(), k = kind === 'passage' ? 'passages' : 'questions'; b[k] = b[k].filter(x => x.id !== id); L.set('gq.reading.v1', b); },
+      async getPack(tid) { return (L.get('gq.packs.v1', {}) || {})[tid] || null; },
+      async savePack(tid, pack) { const m = L.get('gq.packs.v1', {}) || {}; m[tid] = pack; L.set('gq.packs.v1', m); },
+      async deletePack(tid) { const m = L.get('gq.packs.v1', {}) || {}; delete m[tid]; L.set('gq.packs.v1', m); }
     };
   }
 
@@ -343,6 +352,20 @@
         }
         return out;
       },
+      // 독해 은행·시험별 묶음 (문서마다 data 칸 하나에 JSON)
+      async listReading() {
+        const [ps, qs] = await Promise.all([listDocs('passages'), listDocs('readingQuestions')]);
+        const rows = list => list.map(d => ({ ...json(docData(d).data, {}), id: docId(d) }));
+        return { passages: rows(ps), questions: rows(qs) };
+      },
+      async saveReading({ passages = [], questions = [] }) {
+        const jobs = [...passages.map(p => [`passages/${p.id}`, p]), ...questions.map(q => [`readingQuestions/${q.id}`, q])];
+        for (let i = 0; i < jobs.length; i += 10) await Promise.all(jobs.slice(i, i + 10).map(([path, x]) => { const { id, ...rest } = x; return setDoc(path, { data: JSON.stringify(rest) }); }));
+      },
+      async deleteReading(kind, id) { await delDoc(`${kind === 'passage' ? 'passages' : 'readingQuestions'}/${id}`); },
+      async getPack(tid) { const d = await getDoc(`readingPacks/${tid}`); return d ? json(docData(d).data, null) : null; },
+      async savePack(tid, pack) { await setDoc(`readingPacks/${tid}`, { data: JSON.stringify(pack) }); },
+      async deletePack(tid) { try { await delDoc(`readingPacks/${tid}`); } catch (e) { if (e.code !== 'notfound') throw e; } },
       async updateStudent(uid, patch) { const cur = (await this.listUsers()).find(u => u.uid === uid); await setDoc(`users/${uid}`, { loginId: cur.id, name: patch.name ?? cur.name, class: patch.class ?? cur.class, role: cur.role }); }
     };
   }

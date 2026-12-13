@@ -51,6 +51,19 @@ test('주간 요약: 통과·재시험 진행·재시험 끝', () => {
   assert.equal(R.summarizeWeek([rs[0]], [], topic, s, e).test, '60% (재시험 미배정)');
 });
 
+test('주간 요약: 문법·독해가 섞인 시험은 따로 계산, 독해는 확인 문제를 마치면 통과', () => {
+  const s = KST('2026-12-07'), e = KST('2026-12-14'), at = d => KST(d) + 5 * 3600e3;
+  const topic = id => ({ g1: '수동태', r001: '빈칸 채우기', r002: '요지', r003: '주제' })[id];
+  const it = (sc, mx) => ({ score: sc, max: mx });
+  const mixed = { title: '혼합', score: 6, max: 10, at: at('2026-12-08'), questionIds: ['g1', 'r001', 'r002'], items: [it(4, 4), it(0, 3), it(2, 3)] };
+  assert.deepEqual(R.summarizeWeek([mixed], [], topic, s, e), { topics: '수동태', test: '100% ✓', pass: true });
+  assert.deepEqual(R.summarizeWeek([mixed], ['혼합'], topic, s, e, null, 'r'), { topics: '빈칸 채우기, 요지', test: '33% (확인 문제 중)', pass: false });
+  const conf = { title: '재시험 1차 · 혼합', self: true, score: 2, max: 2, at: at('2026-12-09'), questionIds: ['r003'], items: [it(2, 2)] };
+  assert.equal(R.summarizeWeek([mixed, conf], [], topic, s, e, null, 'r').test, '33→100% ✓');
+  // 문법만 있는 시험은 독해 칸에 아무것도 안 씀
+  assert.equal(R.summarizeWeek([{ title: 'g', score: 1, max: 1, at: at('2026-12-08'), questionIds: ['g1'] }], [], topic, s, e, null, 'r'), null);
+});
+
 test('실제 양식(내려받은 CSV)에서 카드 인식', { skip: !require('fs').existsSync(process.env.SHEET_CSV || '/nonexistent') }, () => {
   const text = require('fs').readFileSync(process.env.SHEET_CSV, 'utf8');
   const rows = []; let row = [], cell = '', q = false;

@@ -125,13 +125,36 @@ let resRows = [], newAccounts = [];
 
 const isTeacher = () => user?.role === 'teacher';
 const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id))];
-const byId = id => all().find(q => q.id === id);
+const byId = id => rItems.get(id) || all().find(q => q.id === id);
 const testById = id => tests.find(t => t.id === id);
 const myTests = () => tests.filter(t => t.classes.includes(user.class) || t.classes.includes('전체'));
 const testQs = t => t.questions.map(byId).filter(Boolean);
 const students = () => people.filter(u => u.role === 'student');
 const classList = () => sortKo([...new Set(students().map(u => u.class).filter(Boolean))]);
 const uidOf = u => u.uid || u.id;
+
+/* ---------- 독해: 지문·문항은 회원 전용 서버 칸에서만 받음 (선생님은 은행 전체, 학생은 배정된 시험 묶음) ---------- */
+let rbank = { passages: [], questions: [] }, rbankErr = '';
+const rItems = new Map(), rPassages = new Map(), packTried = new Set();
+function addReading(passages, questions) {
+  arr(passages).forEach(p => p && p.id && rPassages.set(p.id, p));
+  arr(questions).forEach(q => q && q.id && rItems.set(q.id, Reading.toItem(q)));
+}
+function clearReading() { rItems.clear(); rPassages.clear(); packTried.clear(); rbank = { passages: [], questions: [] }; rbankErr = ''; }
+const isR = id => /^r\d+$/.test(String(id));
+const passageOf = q => (q && q.passage ? rPassages.get(q.passage) : null);
+const typeName = q => TYPES[q.type] || q.rtype || q.type;
+const ptext = t => rich(t).replace(/\n+/g, '<br>');
+async function loadPacks() {
+  if (!Backend.getPack || !user || isTeacher()) return;
+  const ids = [...new Set([...myTests().filter(t => t.questions.some(isR)).map(t => t.id), ...retests().map(r => r.from)])]
+    .filter(id => testById(id) && !packTried.has(id));
+  await Promise.all(ids.map(async id => {
+    packTried.add(id);
+    try { const p = await Backend.getPack(id); if (p) addReading(p.passages, p.questions); }
+    catch (e) { packTried.delete(id); console.warn('[문제은행] 독해 지문 불러오기 실패', id, e); }
+  }));
+}
 
 async function loadUserData() {
   const d = await Backend.loadMine();
@@ -147,6 +170,11 @@ async function loadUserData() {
   tests = sanitizeTests(await Backend.listTests(), '시험');
   people = isTeacher() ? await Backend.listUsers() : [];
   courseErr = ''; rulesOld = false;
+  clearReading();
+  if (isTeacher() && Backend.listReading) {
+    try { rbank = await Backend.listReading(); addReading(rbank.passages, rbank.questions); }
+    catch (e) { rbankErr = e.message || String(e); if (e.code === 'denied') rulesOld = true; }
+  } else await loadPacks();
   try { courses = (await Backend.listCourses()).filter(c => Array.isArray(c.sessions)); }
   catch (e) { courses = []; courseErr = e.message || String(e); rulesOld = e.code === 'denied'; }
   try { dbNotices = await Backend.listNotices(); } catch (e) { dbNotices = []; if (e.code === 'denied') rulesOld = true; }
@@ -177,7 +205,7 @@ const statusMark = id => { const a = attempts[id]; return a && STATUS[a.status] 
 function itemHTML(q, opts = {}) {
   const inCart = cart.includes(q.id);
   return `<li class="item${q.id === currentId && !opts.noSel ? ' on' : ''}" data-id="${esc(q.id)}" tabindex="0">
-    <div class="tags"><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${statusMark(q.id)}</div>
+    <div class="tags"><span class="tag t">${esc(typeName(q))}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${statusMark(q.id)}</div>
     <div class="side">${opts.side ?? `<button type="button" class="btn line cart" data-id="${esc(q.id)}" aria-pressed="${inCart}">${inCart ? '담김' : '담기'}</button>`}</div>
     <div class="txt">${esc(plain(q.sentence || q.korean || q.prompt).split('\n')[0])}</div>
   </li>`;
@@ -194,8 +222,9 @@ const chipsHTML = (q, seed, attrs = '') => `<div class="chips" ${attrs}>${Grader
   .map(i => `<button type="button" class="chip" data-i="${i}">${esc(q.words[i])}</button>`).join('')}</div>`;
 const inputHTML = (q, f, id, value = '') => {
   const wc = (f.checks || []).some(c => c.type === 'words');
-  const input = LONG.has(q.type)
-    ? `<textarea id="${id}" rows="2" spellcheck="false" autocapitalize="sentences" placeholder="영어로 답을 쓰세요">${esc(value)}</textarea>`
+  const long = LONG.has(q.type) || (q.kind === 'reading' && !String(q.type).includes('빈칸'));
+  const input = long
+    ? `<textarea id="${id}" rows="${q.manual ? 3 : 2}" spellcheck="false" autocapitalize="sentences" placeholder="${q.manual ? '우리말로 쓰세요' : '영어로 답을 쓰세요'}">${esc(value)}</textarea>`
     : `<input id="${id}" value="${esc(value)}" spellcheck="false" autocapitalize="none" placeholder="답 입력">`;
   return `<label>${esc(f.label || '답')}${input}${wc ? `<span class="wc" data-wc="${id}">0단어</span>` : ''}</label>`;
 };
@@ -223,10 +252,23 @@ const retestFor = resId => retests().find(r => r.from === resId);
 function makeRetest(res, prev) {
   const round = (prev?.round || 0) + 1;
   if (round > RETEST_MAX || pct(res.score, res.max) > RETEST_CUT) return null;
-  const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [];
+  const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [], perPassage = {};
   res.items.forEach((it, i) => {
     if (it.status === 'correct') return;
     const q = byId(res.questionIds[i]); if (!q) return;
+    // 독해는 재시험 없음: 처음 한 번만, 틀린 지문마다 같은 지문의 다른 유형 확인 문제 최대 2개
+    if (q.kind === 'reading') {
+      if (prev) return;
+      wrong.push(i);
+      if ((perPassage[q.passage] || 0) >= 2) return;
+      // 남는 문항이 없으면(지문 문항을 시험에 다 씀) 해설을 본 뒤 틀린 문항을 한 번 더
+      const pool = [...rItems.values()].filter(x => x.passage === q.passage && !used.has(x.id) && !x.manual);
+      const rank = x => (x.type === q.type ? 1 : 0), best = Math.min(...pool.map(rank)), c = pool.filter(x => rank(x) === best);
+      const pick = c.length ? c[Math.floor(Math.random() * c.length)] : (qs.includes(q.id) ? null : q);
+      if (!pick) return;
+      qs.push(pick.id); used.add(pick.id); perPassage[q.passage] = (perPassage[q.passage] || 0) + 1;
+      return;
+    }
     wrong.push(i);
     const pool = all().filter(x => x.topic === q.topic && !used.has(x.id));
     if (!pool.length) return;
@@ -662,6 +704,12 @@ function submitAnswer() {
 }
 
 function fieldResults(q, answers, r) {
+  if (q.format === 'choice') {
+    const v = String(answers[0] ?? '').trim(), ok = v === String(q.answer), lab = n => `${Reading.NUM[n - 1] || esc(n)} ${rich(q.choices[n - 1] || '')}`;
+    return `<div class="fres ${v ? (ok ? 'correct' : 'wrong') : 'blank'}">
+      <div>내 답: ${v ? lab(+v) : '<span class="muted">(없음)</span>'} ${ok ? '<span class="pass">✓ 정답</span>' : '<span class="fail">✗</span>'}</div>
+      ${ok ? '' : `<div class="model">정답: <b>${lab(q.answer)}</b></div>`}</div>`;
+  }
   const fl = { correct: '<span class="pass">✓ 정답</span>', wrong: '<span class="fail">✗ 오답</span>', review: '<span class="st review">△ 확인 필요</span>', empty: '<span class="fail">미작성</span>' };
   return q.fields.map((f, i) => {
     const fr = r.fields[i], a = String(answers[i] ?? '');
@@ -729,6 +777,8 @@ async function syncExams() {
     if (n !== examSync || !user) return;
     tests = sanitizeTests(ts, '시험');
     results = Object.fromEntries(rs.filter(r => r && r.testId).map(r => [r.testId, r]));
+    await loadPacks();
+    if (n !== examSync || !user) return;
     refreshBadges();
     if (!exam && !$('#view-exam').hidden && !$('#examHome').hidden) renderExamHome(false);
   } catch (e) { console.warn('[문제은행] 시험 목록 새로고침 실패', e); }
@@ -740,7 +790,7 @@ function renderExamHome(sync = true) {
   const mine = myTests();
   const rts = retests().map(rt => { const left = rt.wrong.filter(i => !rt.studied.includes(i)).length;
     return `<div class="test-card card retest">
-      <div class="tags"><span class="tag hot">재시험</span><span class="tag">${esc(rt.created)}</span></div>
+      <div class="tags"><span class="tag hot">${rt.questions.every(isR) ? '확인 문제' : '재시험'}</span><span class="tag">${esc(rt.created)}</span></div>
       <h3>${esc(rt.title)}</h3>
       <p class="muted">${rt.questions.length}문항 · ${left ? `틀린 문제 해설 ${left}개를 먼저 확인하세요` : '해설 확인 완료'}</p>
       ${left ? `<button type="button" class="btn line" data-report="${esc(rt.from)}">해설 확인하러 가기</button>` : `<button type="button" class="btn" data-take="${esc(rt.id)}">${drafts[rt.id] ? '이어 풀기' : '재시험 보기'}</button>`}
@@ -793,19 +843,41 @@ function renderTake() {
     </div>
     <p class="muted">답은 쓰는 대로 임시 저장됩니다. 나갔다가 다시 들어와도 이어서 풀 수 있어요.</p>
     <ol class="exam-list">
-      ${qs.map((q, qi) => `<li class="card xq" data-qi="${qi}">
-        <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span><span>${q.points}점</span></div>
-        <p class="prompt">${esc(q.prompt)}</p>
-        ${qBody(q)}
-        ${q.words?.length ? `<div class="fields">${chipsHTML(q, Grader.seedOf(test.id + q.id), `data-chips="${qi}"`)}
-          <div class="actions"><button type="button" class="btn line sm" data-undo="${qi}">한 단어 되돌리기</button><button type="button" class="btn line sm" data-reset="${qi}">다시 배열</button></div></div>` : ''}
-        <div class="fields">${q.fields.map((f, fi) => inputHTML(q, f, `x${qi}_${fi}`, exam.answers[qi][fi])).join('')}</div>
-      </li>`).join('')}
+      ${segments(qs).map(sg => sg.p
+        ? `<li class="rgroup"><div class="rg-passage card">${passageHTML(rPassages.get(sg.p), sg.idx)}</div><ol class="rg-qs">${sg.idx.map(i => xqHTML(qs[i], i, test)).join('')}</ol></li>`
+        : sg.idx.map(i => xqHTML(qs[i], i, test)).join('')).join('')}
     </ol>
     <div class="exam-end card"><p>모든 문제를 다 풀었나요? 제출하면 바로 채점되고 성적표가 나옵니다.</p>
       <button type="button" class="btn" id="submitExam2">제출하고 성적표 보기</button></div>`;
   updateWordCounts($('#examTake'));
   updateProgress();
+}
+
+/* 시험 문항 한 개 (문법 서술형 · 독해 객관식 · 독해 서술형) */
+function xqHTML(q, qi, test) {
+  return `<li class="card xq" data-qi="${qi}">
+    <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${esc(typeName(q))}</span>${q.kind === 'reading' ? '' : `<span class="tag">${esc(q.topic)}</span>`}<span>${q.points}점</span></div>
+    <p class="prompt">${esc(q.prompt)}</p>
+    ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
+    ${qBody(q)}
+    ${q.format === 'choice' ? choicesHTML(q, `x${qi}_0`, exam.answers[qi][0]) : `
+    ${q.words?.length ? `<div class="fields">${chipsHTML(q, Grader.seedOf(test.id + q.id), `data-chips="${qi}"`)}
+      <div class="actions"><button type="button" class="btn line sm" data-undo="${qi}">한 단어 되돌리기</button><button type="button" class="btn line sm" data-reset="${qi}">다시 배열</button></div></div>` : ''}
+    <div class="fields">${q.fields.map((f, fi) => inputHTML(q, f, `x${qi}_${fi}`, exam.answers[qi][fi])).join('')}</div>`}
+  </li>`;
+}
+const choicesHTML = (q, name, val) => `<div class="choices" role="radiogroup" aria-label="선택지">${q.choices.map((c, i) =>
+  `<label class="choice"><input type="radio" name="${name}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''}><span class="cn">${Reading.NUM[i]}</span><span>${rich(c)}</span></label>`).join('')}</div>`;
+// 같은 지문 문항을 묶음: [{ p: 지문 id 또는 null, idx: [문항 번호…] }]
+function segments(qs) {
+  const out = [];
+  qs.forEach((q, i) => { const p = q.passage || null, last = out[out.length - 1]; if (p && last && last.p === p) last.idx.push(i); else out.push({ p, idx: [i] }); });
+  return out;
+}
+const rangeLabel = idx => `[${idx[0] + 1}${idx.length > 1 ? `~${idx[idx.length - 1] + 1}` : ''}]`;
+function passageHTML(p, idx) {
+  return `<div class="passage"><div class="p-head"><b>${rangeLabel(idx)}</b> 다음 글을 읽고 물음에 답하시오.${p && Reading.sourceLabel(p.source) ? ` <span class="p-src">${esc(Reading.sourceLabel(p.source))}</span>` : ''}</div>
+    <div class="p-text">${p ? ptext(p.text) : '<span class="muted">지문을 불러오지 못했습니다. 새로고침해 보세요.</span>'}</div></div>`;
 }
 
 const answeredCount = () => exam.answers.filter(a => a.some(v => v.trim())).length;
@@ -866,8 +938,8 @@ function reportHTML(res, who, teacherView) {
   const rt = !teacherView && retestFor(res.testId);
   const left = rt ? rt.wrong.filter(i => !rt.studied.includes(i)).length : 0;
   const retestBox = rt ? `<div class="retest-box no-print" id="retestBox">
-      <div><b>정답률 ${p}% · 재시험 대상이에요</b>
-        <p>${RETEST_CUT}% 이하라 <b>같은 문법의 다른 문제 ${rt.questions.length}개</b>로 재시험을 봅니다. 아래 <b>틀린 문제 해설</b>을 읽고 문제마다 <b>[해설 확인]</b>을 눌러 주세요.</p></div>
+      <div><b>정답률 ${p}% · ${rt.questions.every(isR) ? '확인 문제' : '재시험'} 대상이에요</b>
+        <p>${RETEST_CUT}% 이하라 ${rt.questions.every(isR) ? `<b>틀린 지문의 다른 유형 확인 문제 ${rt.questions.length}개</b>를 풀면 통과예요.` : `<b>같은 문법${rt.questions.some(isR) ? '·같은 지문' : ''}의 다른 문제 ${rt.questions.length}개</b>로 재시험을 봅니다.`} 아래 <b>틀린 문제 해설</b>을 읽고 문제마다 <b>[해설 확인]</b>을 눌러 주세요.</p></div>
       <button type="button" class="btn" data-take="${esc(rt.id)}" ${left ? 'disabled' : ''}>${left ? `해설 ${left}개 더 확인하면 재시험` : '재시험 보기'}</button>
     </div>` : '';
 
@@ -885,20 +957,20 @@ function reportHTML(res, who, teacherView) {
       <div class="stat">확인 필요<b>${review}</b></div>
     </div>
     <div class="report-grid">
-      <section><h2>문법 항목별 정답률</h2>
+      <section><h2>${qs.some(q => q?.kind === 'reading') ? (qs.some(q => q && q.kind !== 'reading') ? '항목별 정답률 (문법 · 독해 유형)' : '독해 유형별 정답률') : '문법 항목별 정답률'}</h2>
         <div class="bars">${topics.map(x => `<div class="bar-row${x.p < 70 ? ' low' : ''}"><span>${esc(x.t)}</span><div class="bar"><i style="width:${x.p}%"></i></div><b>${x.p}%</b></div>`).join('')}</div>
       </section>
-      <section><h2>보완할 문법</h2>
+      <section><h2>보완할 ${qs.some(q => q?.kind === 'reading') ? '항목' : '문법'}</h2>
         ${weak.length ? `<ul class="weak">${weak.map(x => {
           const q = all().find(y => y.topic === x.t);
           const sim = q && !teacherView ? similarTo(q) : null;
           return `<li><b>${esc(x.t)}</b> <span class="muted">${x.p}%</span>${sim ? ` <button type="button" class="btn line sm no-print" data-similar-topic="${esc(sim.id)}">비슷한 문제 풀기</button>` : ''}</li>`;
-        }).join('')}</ul>` : '<p class="pass">모든 문법 항목에서 70% 이상 맞혔어요.</p>'}
+        }).join('')}</ul>` : '<p class="pass">모든 항목에서 70% 이상 맞혔어요.</p>'}
       </section>
     </div>
     <section><h2>문항별 결과</h2>
-      <div class="scroll"><table class="tbl stack"><thead><tr><th>번호</th><th>유형</th><th>문법</th><th>결과</th><th>득점</th></tr></thead><tbody>
-      ${res.items.map((it, i) => `<tr><td>${i + 1}</td><td>${qs[i] ? TYPES[qs[i].type] : '-'}</td><td>${esc(qs[i]?.topic || '삭제된 문제')}</td>
+      <div class="scroll"><table class="tbl stack"><thead><tr><th>번호</th><th>유형</th><th>항목</th><th>결과</th><th>득점</th></tr></thead><tbody>
+      ${res.items.map((it, i) => `<tr><td>${i + 1}</td><td>${qs[i] ? esc(typeName(qs[i])) : '-'}</td><td>${qs[i]?.kind === 'reading' ? esc(Reading.sourceLabel(passageOf(qs[i])?.source) || '독해') : esc(qs[i]?.topic || '삭제된 문제')}</td>
         <td><span class="st ${it.status}">${STATUS[it.status] || '-'}</span></td><td>${it.score} / ${it.max}</td></tr>`).join('')}
       </tbody></table></div>
     </section>
@@ -909,8 +981,10 @@ function reportHTML(res, who, teacherView) {
         const r = Grader.gradeQuestion(q, arr(res.answers[i]));
         return `<li class="card" value="${i + 1}">
           <div class="qno"><span class="num">${i + 1}</span><span class="tag">${esc(q.topic)}</span><span class="st ${it.status}">${STATUS[it.status]}</span></div>
-          <p class="prompt">${esc(q.prompt)}</p>${qBody(q)}
+          ${passageOf(q) ? `<details class="p-peek"><summary>지문 보기 · ${esc(Reading.sourceLabel(passageOf(q).source) || '독해')}</summary><div class="p-text">${ptext(passageOf(q).text)}</div></details>` : ''}
+          <p class="prompt">${esc(q.prompt)}</p>${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}${qBody(q)}
           ${fieldResults(q, arr(res.answers[i]), r)}
+          ${q.evidence ? `<div class="expl"><b>근거</b><p>${esc(q.evidence)}</p></div>` : ''}
           ${q.explanation ? `<div class="expl strong"><b>해설</b><p>${esc(q.explanation)}</p></div>` : ''}
           ${rt && rt.wrong.includes(i) ? `<button type="button" class="btn ${rt.studied.includes(i) ? 'line ' : ''}sm no-print studied" data-studied="${i}" ${rt.studied.includes(i) ? 'disabled' : ''}>${rt.studied.includes(i) ? '✓ 확인함' : '해설 확인'}</button>` : ''}
         </li>`;
@@ -940,27 +1014,39 @@ function renderSheet() {
   $('#sheetTotal').textContent = qs.reduce((s, q) => s + q.points, 0);
   $('#paperTotal').textContent = $('#sheetTotal').textContent;
   $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가';
-  $('#sheetList').innerHTML = qs.length ? qs.map(q => `<li>
+  const hasR = qs.some(q => q.kind === 'reading');
+  $('.paper-top span').textContent = hasR ? (qs.every(q => q.kind === 'reading') ? '고등 영어 · 독해' : '고등 영어 · 문법 · 독해') : '고등 영어 · 문법 서술형';
+  const keyLine = q => q.format === 'choice'
+    ? `<b>정답</b> ${Reading.NUM[q.answer - 1]}${q.evidence ? `<br><b>근거</b> ${esc(q.evidence)}` : ''}`
+    : q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>');
+  const qItem = (q, n) => `<li value="${n}">
       <button type="button" class="btn line rm" data-id="${esc(q.id)}">빼기</button>
       <b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
+      ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
       ${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
       ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
       ${q.words?.length ? `<div class="muted">( ${Grader.shuffleOrder(q.words, q.fields[0].answers, Grader.seedOf(q.id)).map(i => esc(q.words[i])).join(' / ')} )</div>` : ''}
       ${q.conditions?.length ? `<ol class="conds">${q.conditions.map(c => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
       ${q.start ? `<div>→ ${esc(q.start)} ________________________________</div>` : ''}
-      ${q.fields.map(f => `<div style="margin-top:10px">${esc(f.label || '')}<div class="lines"></div></div>`).join('')}
-      ${key ? `<div class="key">${q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>')}${q.explanation ? `<br>${esc(q.explanation)}` : ''}</div>` : ''}
-    </li>`).join('') : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 눌러 보세요.</li>';
+      ${q.format === 'choice' ? `<ol class="pchoices">${q.choices.map((c, i) => `<li><span>${Reading.NUM[i]}</span> ${rich(c)}</li>`).join('')}</ol>`
+        : q.fields.map(f => `<div style="margin-top:10px">${esc(f.label || '')}<div class="lines"></div></div>`).join('')}
+      ${key ? `<div class="key">${keyLine(q)}${q.explanation ? `<br>${esc(q.explanation)}` : ''}</div>` : ''}
+    </li>`;
+  // 독해는 지문을 한 번만 싣고 그 아래에 문항들
+  $('#sheetList').innerHTML = qs.length ? segments(qs).map(sg => (sg.p ? `<li class="p-block">${passageHTML(rPassages.get(sg.p), sg.idx)}</li>` : '')
+      + sg.idx.map(i => qItem(qs[i], i + 1)).join('')).join('')
+    : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 누르거나, 아래 <b>독해 지문</b>에서 지문을 담아 보세요.</li>';
   // 인쇄용 정답지 (새 페이지, 2단)
   const kp = $('#keyPage').checked && qs.length;
   $('#keySheet').hidden = !kp;
   $('#keySheet').innerHTML = kp ? `<div class="paper-top"><img src="img/logo.png" alt="엔픽영어"><span>정답 및 해설</span></div>
     <h1 class="paper-title">${esc($('#paperTitle').textContent)} · 정답</h1>
-    <ol class="key-list">${qs.map(q => `<li><div>${q.fields.map(f => `${q.fields.length > 1 ? `<b>${esc(f.label || '')}</b> ` : ''}${esc(f.answers[0])}${f.answers.length > 1 ? ` <span class="alt">(${f.answers.slice(1, 3).map(esc).join(' / ')}${f.answers.length > 3 ? ' 등' : ''})</span>` : ''}`).join('<br>')}</div>${q.explanation ? `<p>${esc(q.explanation)}</p>` : ''}</li>`).join('')}</ol>` : '';
+    <ol class="key-list">${qs.map(q => `<li><div>${q.format === 'choice' ? `<b>${Reading.NUM[q.answer - 1]}</b>` : q.fields.map(f => `${q.fields.length > 1 ? `<b>${esc(f.label || '')}</b> ` : ''}${esc(f.answers[0])}${f.answers.length > 1 ? ` <span class="alt">(${f.answers.slice(1, 3).map(esc).join(' / ')}${f.answers.length > 3 ? ' 등' : ''})</span>` : ''}`).join('<br>')}</div>${q.evidence ? `<p class="ev">근거: ${esc(q.evidence)}</p>` : ''}${q.explanation ? `<p>${esc(q.explanation)}</p>` : ''}</li>`).join('')}</ol>` : '';
 }
 
 function renderAssign() {
   renderSheet();
+  renderReadingBank();
   const classes = classList();
   $('#classBoxes').innerHTML = classes.length
     ? classes.map(c => `<label class="check box-opt"><input type="checkbox" name="cls" value="${esc(c)}"> ${esc(c)}</label>`).join('')
@@ -975,6 +1061,89 @@ function renderAssign() {
       <div class="txt">${esc(t.title)}</div></li>`;
   }).join('') : '<li class="empty">배정한 시험이 없습니다.</li>';
 }
+
+/* ===== 독해 지문 담기 · 올리기 (선생님) ===== */
+let rPage = 0, rPrepared = null;
+function renderReadingBank() {
+  const box = $('#readingBank'); if (!box) return;
+  box.hidden = !isTeacher() || !Backend.listReading;
+  if (box.hidden) return;
+  const ts = $('#rType'), cur = ts.value;
+  const used = new Set(rbank.questions.map(q => q.type));
+  ts.innerHTML = '<option value="">유형 전체</option>' + Reading.TYPES.filter(t => used.has(t.name)).map(t => `<option>${esc(t.name)}</option>`).join('');
+  ts.value = used.has(cur) ? cur : '';
+  $('#rCount').textContent = `지문 ${rbank.passages.length}개 · 문항 ${rbank.questions.length}개`;
+  if (rbankErr) { $('#rList').innerHTML = `<li class="empty fail">${esc(rbankErr)} ${rulesOld ? '— 위 안내대로 서버 규칙을 새로 게시해 주세요.' : ''}</li>`; $('#rPager').innerHTML = ''; return; }
+  const kw = $('#rSearch').value.trim().toLowerCase(), type = ts.value;
+  const qsOf = p => [...rItems.values()].filter(q => q.passage === p.id && (!type || q.type === type));
+  const list = rbank.passages.filter(p => {
+    if (type && !qsOf(p).length) return false;
+    return !kw || [Reading.sourceLabel(p.source), p.card?.topic, p.card?.gist, p.text, ...(p.scope || [])].join(' ').toLowerCase().includes(kw);
+  });
+  const pages = Math.max(1, Math.ceil(list.length / PAGE)); rPage = Math.min(rPage, pages - 1);
+  $('#rList').innerHTML = list.length ? list.slice(rPage * PAGE, rPage * PAGE + PAGE).map(p => {
+    const qs = qsOf(p), inCart = qs.filter(q => cart.includes(q.id)).length;
+    return `<li class="item static r-item">
+      <div class="tags"><span class="tag t">${esc(Reading.sourceLabel(p.source) || p.id)}</span>${p.card?.topic ? `<span class="tag">${esc(p.card.topic)}</span>` : ''}<span class="tag">${qs.length}문항</span></div>
+      <div class="side"><button type="button" class="btn ${inCart ? '' : 'line '}sm" data-rcart="${esc(p.id)}" aria-pressed="${!!inCart}" ${qs.length ? '' : 'disabled'}>${inCart ? `${inCart}개 담김 · 빼기` : '담기'}</button></div>
+      <div class="txt">${esc(plain(p.text).slice(0, 110))}…</div>
+      <details class="r-more"><summary>지문·문항 보기</summary>
+        <div class="p-text">${ptext(p.text)}</div>
+        <ol class="r-qs">${qs.map(q => `<li><span class="tag t">${esc(q.type)}</span> ${esc(q.prompt)} <span class="muted">${q.format === 'choice' ? `정답 ${Reading.NUM[q.answer - 1]}` : esc(q.fields[0].answers[0])} · ${q.points}점 · ${q.id}</span></li>`).join('')}</ol>
+        <button type="button" class="btn line sm" data-rdel="${esc(p.id)}">이 지문과 문항 삭제</button>
+      </details></li>`;
+  }).join('') : `<li class="empty">${rbank.passages.length ? '조건에 맞는 지문이 없습니다.' : '아직 올린 독해 지문이 없습니다. 아래 <b>독해 문항 올리기</b>로 JSON 파일을 올려 주세요.'}</li>`;
+  $('#rPager').innerHTML = pages > 1 ? [...Array(pages).keys()].map(i => `<button type="button" data-rpage="${i}" ${i === rPage ? 'aria-current="page"' : ''}>${i + 1}</button>`).join('') : '';
+}
+$('#rSearch').addEventListener('input', () => { rPage = 0; renderReadingBank(); });
+$('#rType').addEventListener('change', () => { rPage = 0; renderReadingBank(); });
+$('#readingBank').addEventListener('click', async e => {
+  const pg = e.target.closest('[data-rpage]'), add = e.target.closest('[data-rcart]'), del = e.target.closest('[data-rdel]');
+  if (pg) { rPage = +pg.dataset.rpage; renderReadingBank(); $('#rList').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); return; }
+  if (add) {
+    const type = $('#rType').value, ids = [...rItems.values()].filter(q => q.passage === add.dataset.rcart && (!type || q.type === type)).map(q => q.id);
+    if (ids.some(id => cart.includes(id))) cart = cart.filter(id => !ids.includes(id)); else cart.push(...ids);
+    saveCart(); refreshBadges(); renderSheet(); renderReadingBank(); return;
+  }
+  if (del) {
+    const p = rPassages.get(del.dataset.rdel), qs = rbank.questions.filter(q => q.passage === del.dataset.rdel);
+    if (!p || !(await ask(`${Reading.sourceLabel(p.source) || p.id} 지문과 문항 ${qs.length}개를 서버에서 지울까요? 이미 배정한 시험지에는 그대로 남습니다.`, '삭제'))) return;
+    busy(del, async () => {
+      for (const q of qs) await Backend.deleteReading('question', q.id);
+      await Backend.deleteReading('passage', p.id);
+      rbank.questions = rbank.questions.filter(q => q.passage !== p.id); rbank.passages = rbank.passages.filter(x => x.id !== p.id);
+      qs.forEach(q => rItems.delete(q.id)); rPassages.delete(p.id);
+      cart = cart.filter(id => !qs.some(q => q.id === id)); saveCart(); refreshBadges(); renderSheet(); renderReadingBank();
+    });
+  }
+});
+$('#rFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; rPrepared = null; $('#rUpload').hidden = true;
+  if (!f) { $('#rCheck').innerHTML = ''; return; }
+  let bundle;
+  try { bundle = JSON.parse((await f.text()).replace(/^﻿/, '').replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); }
+  catch (err) { $('#rCheck').innerHTML = `<p class="fail">JSON 형식이 아닙니다: ${esc(err.message)}</p>`; return; }
+  const r = Reading.prepare(bundle, rbank, topicOrder.length ? topicOrder : null);
+  const by = {}; r.questions.forEach(q => { by[q.type] = (by[q.type] || 0) + 1; });
+  const li = (list, cls) => `<ul class="${cls}">${list.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${list.length > 40 ? `<li>…외 ${list.length - 40}개</li>` : ''}</ul>`;
+  $('#rCheck').innerHTML = r.errors.length
+    ? `<p class="fail"><b>오류 ${r.errors.length}개</b> — 고친 뒤 다시 골라 주세요. 아무것도 올라가지 않았습니다.</p>${li(r.errors, 'fail')}`
+    : `<p class="pass"><b>검사 통과</b> · 새 지문 ${r.passages.length}개 · 새 문항 ${r.questions.length}개</p>
+       <p class="muted">${Object.entries(by).map(([t, n]) => `${esc(t)} ${n}`).join(' · ') || '새 문항 없음'}</p>
+       ${r.warnings.length ? `<p><b>확인할 점 ${r.warnings.length}개</b> (올리는 데는 지장 없음)</p>${li(r.warnings, 'warn')}` : ''}`;
+  if (!r.errors.length && (r.passages.length || r.questions.length)) { rPrepared = r; $('#rUpload').hidden = false; }
+});
+$('#rUpload').addEventListener('click', e => {
+  if (!rPrepared) return;
+  const r = rPrepared;
+  busy(e.currentTarget, async () => {
+    await Backend.saveReading(r);
+    rbank.passages.push(...r.passages); rbank.questions.push(...r.questions); addReading(r.passages, r.questions);
+    rPrepared = null; $('#rUpload').hidden = true; $('#rFile').value = '';
+    $('#rCheck').innerHTML = `<p class="pass">지문 ${r.passages.length}개 · 문항 ${r.questions.length}개를 올렸습니다 (${r.questions[0]?.id || ''}${r.questions.length > 1 ? `~${r.questions[r.questions.length - 1].id}` : ''}).</p>`;
+    renderReadingBank();
+  });
+});
 
 const testsJson = () => JSON.stringify(tests.map(({ shared, ...t }) => t), null, 2);
 async function reloadTests() { tests = sanitizeTests(await Backend.listTests(), '시험'); }
@@ -1207,6 +1376,7 @@ function showLogin(msg = '') {
 async function logout(msg = '') {
   if (exam) saveDraft();
   await Backend.logout().catch(() => {});
+  clearReading();
   history.replaceState(null, '', '#bank');
   showLogin(msg);
 }
@@ -1370,7 +1540,7 @@ $('#view-exam').addEventListener('click', async e => {
 });
 $('#view-exam').addEventListener('input', e => {
   if (!exam) return;
-  const m = e.target.id.match(/^x(\d+)_(\d+)$/); if (!m) return;
+  const m = (e.target.type === 'radio' ? e.target.name : e.target.id).match(/^x(\d+)_(\d+)$/); if (!m) return;
   const qi = +m[1], fi = +m[2];
   exam.answers[qi][fi] = e.target.value;
   if (fi === 0 && exam.built[qi]?.length) { exam.built[qi] = []; document.querySelectorAll(`[data-chips="${qi}"] .chip`).forEach(c => { c.classList.remove('used'); c.disabled = false; }); }
@@ -1392,6 +1562,8 @@ $('#assignForm').addEventListener('submit', e => {
   if (!classes.length) { $('#assignMsg').textContent = '배정할 분반을 골라 주세요.'; return; }
   const t = { id: 't' + Date.now().toString(36), title: $('#sheetTitle').value.trim() || '문법 서술형 평가', classes, questions, created: today() };
   busy(e.submitter, async () => {
+    // 독해 문항이 있으면 그 시험의 지문 묶음을 먼저 올림 (학생은 이 묶음만 읽을 수 있음)
+    if (questions.some(isR) && Backend.savePack) await Backend.savePack(t.id, Reading.makePack(questions, rbank));
     await Backend.saveTest(t); await reloadTests();
     renderAssign();
     $('#assignMsg').textContent = `${classes.join(', ')}에 '${t.title}'(${questions.length}문항)을 배정했습니다.${Backend.shared ? ' 학생들이 바로 응시할 수 있어요.' : ' 이 기기에서 바로 응시할 수 있어요.'}`;
@@ -1407,7 +1579,7 @@ $('#testList').addEventListener('click', async e => {
   if (del) {
     const t = testById(del.dataset.delTest);
     if (!t || !(await ask(`'${t.title}' 배정을 지울까요? 이미 제출된 성적은 남습니다.`, '삭제'))) return;
-    busy(del, async () => { await Backend.deleteTest(t.id); await reloadTests(); renderAssign(); });
+    busy(del, async () => { await Backend.deleteTest(t.id); if (t.questions.some(isR) && Backend.deletePack) await Backend.deletePack(t.id); await reloadTests(); renderAssign(); });
   }
 });
 $('#copyTests').addEventListener('click', () => copyText(testsJson(), $('#testsMsg'), `시험 ${tests.length}개를 복사했습니다. data/tests.json 내용을 통째로 이것으로 바꾸세요.`));

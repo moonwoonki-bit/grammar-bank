@@ -91,6 +91,25 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    // 독해 지문·문항 은행 (수특·모고 원문이라 공개 저장소에 두지 않음): 선생님만
+    match /passages/{pid} {
+      allow read, delete: if isTeacher();
+      allow create, update: if isTeacher() && request.resource.data.keys().hasOnly(['data']) && str(request.resource.data.data, 200000);
+    }
+    match /readingQuestions/{qid} {
+      allow read, delete: if isTeacher();
+      allow create, update: if isTeacher() && request.resource.data.keys().hasOnly(['data']) && str(request.resource.data.data, 100000);
+    }
+    // 시험별 독해 묶음(그 시험의 지문 + 문항): 그 시험을 배정받은 반 학생만 읽기
+    match /readingPacks/{tid} {
+      allow read: if isTeacher()
+        || (isMember() && exists(/databases/$(db)/documents/tests/$(tid))
+            && (profile().class in get(/databases/$(db)/documents/tests/$(tid)).data.classes
+                || '전체' in get(/databases/$(db)/documents/tests/$(tid)).data.classes));
+      allow create, update: if isTeacher() && request.resource.data.keys().hasOnly(['data']) && str(request.resource.data.data, 900000);
+      allow delete: if isTeacher();
+    }
+
     // 그 밖의 모든 경로는 차단
     match /{path=**} { allow read, write: if false; }
   }
