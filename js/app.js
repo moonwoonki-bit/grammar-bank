@@ -114,6 +114,7 @@ function sanitizeTests(list, source) {
 /* ---------- 상태 ---------- */
 let base = [], tests = [], people = [];   // people: 선생님이 보는 계정 목록
 let user = null;
+let studyLog = {};   // 날짜별 푼 문제 수 { 'YYYY-MM-DD': n } — attempts._log로 함께 저장
 let custom = [], attempts = {}, cart = [], results = {}, drafts = {}, selfTest = null;
 let typeFilter = '', loadError = false;
 let currentId = null, built = [], similarFrom = null;
@@ -133,6 +134,8 @@ const uidOf = u => u.uid || u.id;
 async function loadUserData() {
   const d = await Backend.loadMine();
   attempts = obj(d.attempts);
+  studyLog = obj(attempts._log); delete attempts._log;
+  if (!Object.keys(studyLog).length) Object.values(attempts).forEach(a => { if (a && a.at) { const k = dayKey(a.at); studyLog[k] = (studyLog[k] || 0) + 1; } });
   custom = sanitize(d.custom, '내 문제').map(q => ({ ...q, custom: true }));
   cart = arr(d.cart).map(String);
   drafts = obj(d.drafts);
@@ -141,7 +144,8 @@ async function loadUserData() {
   tests = sanitizeTests(await Backend.listTests(), '시험');
   people = isTeacher() ? await Backend.listUsers() : [];
 }
-const saveAttempts = () => Backend.saveMine('attempts', attempts);
+const saveAttempts = () => Backend.saveMine('attempts', { ...attempts, _log: studyLog });
+const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const saveCart = () => Backend.saveMine('cart', cart);
 const saveCustom = () => Backend.saveMine('custom', custom);
 const saveDrafts = () => Backend.saveMine('drafts', drafts);
@@ -205,6 +209,9 @@ function similarTo(q) {
 
 function recordAttempt(q, r) {
   attempts[q.id] = { status: r.status, score: r.score, max: r.max, at: Date.now(), tries: (attempts[q.id]?.tries || 0) + 1 };
+  const k = dayKey(Date.now()); studyLog[k] = (studyLog[k] || 0) + 1;
+  const keep = dayKey(Date.now() - 180 * 864e5);
+  Object.keys(studyLog).forEach(d => { if (d < keep || !(studyLog[d] > 0)) delete studyLog[d]; });
 }
 
 /* =========================================================
@@ -272,11 +279,44 @@ function renderHero() {
   $('#heroTitle').innerHTML = title;
   $('#heroLead').textContent = lead;
   $('#heroDday').innerHTML = $('#dday').innerHTML;
+  // 학생: 등산가가 '푼 문제 / 전체'만큼 오름. 선생님: 정상까지
+  const total = all().length, solved = Object.keys(attempts).filter(byId).length;
+  const prog = isTeacher() ? 1 : Math.max(.05, Math.min(1, total ? solved / total : 0));
+  $('#pkMove').setAttribute('keyPoints', `0;0;${prog.toFixed(3)}`);
+  $('#heroChip2').textContent = isTeacher() ? '+3점' : `${solved} / ${total} 정복`;
   // 첫 화면에 올 때마다 '정상 오르기' 그림을 처음부터
   const svg = document.querySelector('.peak');
   try { svg.setCurrentTime(0); svg.unpauseAnimations(); } catch {}
   renderBoard();
+  if (!isTeacher()) renderGrowth();
   $('#heroCta').innerHTML = cta.map(([href, label, main]) => `<a class="btn ${main ? 'white' : 'ghost'}" href="${href}">${esc(label)} →</a>`).join('');
+}
+
+/* 내 학습 기록: 최근 14일, 하루 한 칸에 푼 문제만큼 블록이 쌓임 */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function countUp(el, to) {
+  if (calm() || !to) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 900;
+  const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function renderGrowth() {
+  const days = [...Array(14)].map((_, i) => { const t = Date.now() - (13 - i) * 864e5; const d = new Date(t); return { k: dayKey(t), d, n: studyLog[dayKey(t)] || 0 }; });
+  const totalAll = Object.values(studyLog).reduce((a, b) => a + b, 0);
+  const week = days.slice(7).reduce((a, x) => a + x.n, 0);
+  const best = Math.max(0, ...Object.values(studyLog));
+  let streak = 0;
+  for (let i = 13; i >= 0; i--) { if (days[i].n) streak++; else if (i === 13) continue; else break; }
+  countUp($('#gTotal'), totalAll); countUp($('#gWeek'), week); countUp($('#gBest'), best);
+  $('#gStreak').innerHTML = streak ? `<span class="fire" aria-hidden="true">🔥</span> ${streak}일 연속` : '오늘 첫 문제를 풀어 보세요';
+  $('#gStreak').classList.toggle('on', !!streak);
+  const W = '일월화수목금토';
+  let blockNo = 0;
+  $('#gChart').innerHTML = days.map((x, col) => {
+    const shown = Math.min(x.n, 10), more = x.n - shown;
+    const blocks = [...Array(shown)].map((_, i) => `<i style="--d:${col * 45 + i * 35 + (blockNo++ * 0)}ms"></i>`).join('');
+    return `<div class="g-col${col === 13 ? ' today' : ''}" title="${x.d.getMonth() + 1}/${x.d.getDate()} · ${x.n}문제"><span class="g-n">${x.n ? (more ? `+${x.n}` : x.n) : ''}</span><div class="g-stack">${blocks}</div><span class="g-day">${col === 13 ? '오늘' : W[x.d.getDay()]}</span></div>`;
+  }).join('');
 }
 
 /* 공지 · 시험 일정 (공지는 data/notices.json) */
@@ -856,7 +896,7 @@ async function enter(profile) {
 }
 
 function showLogin(msg = '') {
-  user = null; attempts = {}; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
+  user = null; attempts = {}; studyLog = {}; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
   $('#loginForm').reset();
   $('#loginMsg').textContent = msg;
@@ -982,7 +1022,7 @@ $('#notesList').addEventListener('click', e => {
 });
 $('#clearRecords').addEventListener('click', async () => {
   if (!(await ask('풀이 기록과 오답노트를 모두 지울까요? 시험 성적표는 지워지지 않습니다.', '지우기'))) return;
-  attempts = {}; saveAttempts(); renderNotes(); refreshBadges();
+  attempts = {}; studyLog = {}; saveAttempts(); renderNotes(); refreshBadges();
 });
 
 /* 시험 (학생) */

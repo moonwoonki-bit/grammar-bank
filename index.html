@@ -93,7 +93,7 @@
         <g class="pk-flag"><line x1="150" y1="76" x2="150" y2="30" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path class="pk-cloth" d="M151 31 L188 40 L151 50 Z" fill="#ffd24d"/></g>
       </svg>
       <span class="pk-chip c1"><b>✓</b> 정답</span>
-      <span class="pk-chip c2">+3점</span>
+      <span class="pk-chip c2" id="heroChip2">+3점</span>
       <span class="pk-chip c3" id="heroDday"></span>
     </div>
   </div>
@@ -102,6 +102,7 @@
 <main class="wrap">
   <!-- 문제 풀기 -->
   <section id="view-bank" class="view">
+    <div class="home-row">
     <section class="board card" aria-label="공지와 시험 일정">
       <div class="board-tabs" role="tablist">
         <button type="button" role="tab" data-board="notice" aria-selected="true">공지</button>
@@ -109,6 +110,12 @@
       </div>
       <ul class="board-list" id="boardList"></ul>
     </section>
+    <section class="growth card" data-for="student" aria-label="내 학습 기록">
+      <div class="g-head"><h2>내 학습 기록</h2><span class="g-streak" id="gStreak"></span></div>
+      <div class="g-nums"><div><b id="gTotal">0</b><span>누적 풀이</span></div><div><b id="gWeek">0</b><span>최근 7일</span></div><div><b id="gBest">0</b><span>최고 하루</span></div></div>
+      <div class="g-chart" id="gChart" aria-hidden="true"></div>
+    </section>
+    </div>
     <div class="tabs" id="typeTabs" role="tablist" aria-label="유형"></div>
     <div class="filters" role="search">
       <input id="q" type="search" placeholder="문장, 문법 항목으로 검색" aria-label="검색">
