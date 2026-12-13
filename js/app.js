@@ -695,7 +695,9 @@ function renderSolver() {
     return;
   }
   const idx = all().indexOf(q) + 1, prev = attempts[q.id];
+  const list = filtered(), at = list.findIndex(x => x.id === q.id);
   el.innerHTML = `
+    ${at >= 0 && list.length > 1 ? `<div class="sv-prog" aria-label="${at + 1}번째 / ${list.length}문항"><span><b>${at + 1}</b> / ${list.length}</span><i><b style="width:${pct(at + 1, list.length)}%"></b></i></div>` : ''}
     ${similarFrom && byId(similarFrom) ? `<div class="notice">‘${esc(q.topic)}’ 비슷한 문제예요. 이번엔 맞혀 볼까요?</div>` : ''}
     <div class="qno"><span class="num">${idx}</span><span class="tag t">${TYPES[q.type]}</span><span class="tag">${esc(q.topic)}</span><span>${LEVELS[q.level]} · ${q.points}점</span>
       ${prev ? `<span class="last">지난 기록 ${statusMark(q.id)} ${prev.tries || 1}회</span>` : ''}</div>
@@ -705,7 +707,7 @@ function renderSolver() {
       <div class="actions"><button type="button" class="btn line sm" id="undoChip">한 단어 되돌리기</button><button type="button" class="btn line sm" id="resetChip">다시 배열</button></div></div>` : ''}
     <form id="answerForm" class="fields" autocomplete="off">
       ${q.fields.map((f, i) => inputHTML(q, f, 'ans' + i)).join('')}
-      <div class="actions"><button type="submit" class="btn">제출하고 채점</button><button type="button" class="btn line" id="nextQ">다음 문제</button></div>
+      <div class="actions sv-bar"><div class="sv-mini" id="svMini" hidden></div><button type="submit" class="btn">채점하기</button><button type="button" class="btn line" id="nextQ">다음 문제</button></div>
     </form>
     <div id="result"></div>`;
   updateWordCounts(el);
@@ -730,7 +732,24 @@ function submitAnswer() {
   refreshBadges(); renderHero(); renderHwBar();
   const tags = document.querySelector(`#list .item[data-id="${CSS.escape(q.id)}"] .tags`);
   if (tags) { tags.querySelector('.st')?.remove(); tags.insertAdjacentHTML('beforeend', statusMark(q.id)); }
-  $('#result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  if (innerWidth > 640) $('#result').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// 틀린 단어 표시: 가장 가까운 모범 답안과 단어 단위로 맞춰 보고, 맞지 않는 내 단어에 표시
+const wnorm = w => w.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9'가-힣]/g, '');
+function lcsKeep(a, b) {
+  const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) d[i][j] = a[i] && a[i] === b[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1]);
+  const keep = new Set(); let i = 0, j = 0;
+  while (i < m && j < n) { if (a[i] && a[i] === b[j]) { keep.add(i); i++; j++; } else if (d[i + 1][j] >= d[i][j + 1]) i++; else j++; }
+  return { keep, len: d[0][0] };
+}
+function markWords(text, models) {
+  const toks = String(text).trim().split(/\s+/), a = toks.map(wnorm);
+  let best = null;
+  for (const m of models) { const r = lcsKeep(a, String(m).trim().split(/\s+/).map(wnorm)); if (!best || r.len > best.len) best = r; }
+  if (!best || toks.length > 60) return esc(text);
+  return toks.map((t, i) => (best.keep.has(i) || !a[i] ? esc(t) : `<mark class="wbad">${esc(t)}</mark>`)).join(' ');
 }
 
 function fieldResults(q, answers, r) {
@@ -745,19 +764,62 @@ function fieldResults(q, answers, r) {
     const fr = r.fields[i], a = String(answers[i] ?? '');
     return `<div class="fres ${fr.status === 'empty' ? 'blank' : fr.status}">
       <div><b>${esc(f.label || '답')}</b> · ${fl[fr.status]}</div>
-      <div>내 답: ${a.trim() ? esc(a) : '<span class="muted">(없음)</span>'}</div>
+      <div>내 답: ${a.trim() ? (fr.status === 'wrong' || fr.status === 'review' ? markWords(a, f.answers) : esc(a)) : '<span class="muted">(없음)</span>'}</div>
       ${fr.checks.length ? `<ul>${fr.checks.map(c => `<li class="${c.pass ? 'pass' : 'fail'}">${c.pass ? '✓' : '✗'} ${esc(c.label)}</li>`).join('')}</ul>` : ''}
       ${fr.status !== 'correct' ? `<div class="model">모범 답안: <b>${f.answers.map(esc).join('</b> / <b>')}</b></div>` : ''}
     </div>`;
   }).join('');
 }
 
+// 고민 한 줄: 같은 문법 항목의 기본·중급·심화 정답률로 학생 말투 한 줄과 다음 연습을 권함
+function topicLevels(topic) {
+  const lv = { 1: { n: 0, ok: 0 }, 2: { n: 0, ok: 0 }, 3: { n: 0, ok: 0 } };
+  for (const [id, a] of Object.entries(attempts)) { const x = byId(id); if (!x || x.topic !== topic || x.kind === 'reading' || !lv[x.level]) continue; lv[x.level].n++; if (a.status === 'correct') lv[x.level].ok++; }
+  for (const k in lv) lv[k].acc = lv[k].n ? pct(lv[k].ok, lv[k].n) : null;
+  return lv;
+}
+function worryLine(q) {
+  if (!q || q.kind === 'reading') return '';
+  const lv = topicLevels(q.topic), open = x => x.topic === q.topic && x.kind !== 'reading' && attempts[x.id]?.status !== 'correct' && x.id !== q.id;
+  let line = '', goal = null;
+  if (lv[1].n >= 2 && lv[1].acc >= 70 && lv[2].n >= 2 && lv[2].acc < 50) {
+    line = '규칙은 아는데, 문장으로 쓰면 자꾸 틀려요.';
+    const t = ['arrange', 'condition', 'transform'].find(t => all().some(x => open(x) && x.level === 2 && x.type === t));
+    if (t) goal = { level: 2, type: t };
+  } else if (lv[1].n >= 2 && lv[1].acc < 50) {
+    line = '이 문법 규칙이 아직 헷갈려요. 기본부터 다시 잡아요.'; goal = { level: 1, type: '' };
+  } else if (lv[2].n >= 3 && lv[2].acc >= 80 && (lv[3].n < 2 || lv[3].acc < 60)) {
+    line = '중급은 이제 탄탄해요. 심화로 한 단계 올려 볼까요?'; goal = { level: 3, type: '' };
+  } else if (q.type === 'error-fix' && lv[1].acc != null && lv[1].acc >= 80 && (lv[2].n + lv[3].n) === 0) {
+    line = '틀린 곳은 잘 찾아요. 이제 직접 써 볼 차례예요.'; const t = ['condition', 'arrange'].find(t => all().some(x => open(x) && x.type === t)); if (t) goal = { level: '', type: t };
+  }
+  if (!line) return '';
+  const n = goal ? all().filter(x => open(x) && (!goal.level || x.level === goal.level) && (!goal.type || x.type === goal.type)).length : 0;
+  const what = goal ? `같은 항목 ${goal.type ? TYPES[goal.type] + ' ' : ''}${goal.level ? LEVELS[goal.level] : ''}`.trim() : '';
+  return `<div class="worry"><p>“${esc(line)}”</p>${goal && n ? `<button type="button" class="btn line sm" data-goal="${esc(JSON.stringify({ topic: q.topic, ...goal }))}">${esc(what)} ${Math.min(n, 10)}문항 풀기 →</button>` : ''}
+    <small>${[1, 2, 3].filter(l => lv[l].n).map(l => `${LEVELS[l]} ${lv[l].acc}%`).join(' · ')}</small></div>`;
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-goal]'); if (!g) return;
+  const o = JSON.parse(g.dataset.goal);
+  hw = null; typeFilter = o.type || ''; $('#q').value = ''; fillFilters();
+  $('#fTopic').value = o.topic; $('#fLevel').value = String(o.level || '');
+  if (location.hash !== '#bank') history.replaceState(null, '', '#bank');
+  renderList();
+  const first = filtered().find(x => attempts[x.id]?.status !== 'correct') || filtered()[0];
+  if (first) select(first.id);
+});
+document.addEventListener('click', e => { if (e.target.closest('#svJump')) $('#result').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+
 function renderResult(q, answers, r) {
   const ok = r.status === 'correct';
   const head = { correct: '정답입니다', review: '조건 충족 · 선생님 확인 필요', wrong: r.score > 0 ? '부분 정답' : '오답입니다' }[r.status];
   const sim = ok ? null : similarTo(q);
   const expl = q.explanation ? `<div class="expl${ok ? '' : ' strong'}"><b>${ok ? '해설' : '왜 틀렸을까요?'}</b><p>${esc(q.explanation)}</p></div>` : '';
+  const mini = $('#svMini');
+  if (mini) { mini.hidden = false; mini.className = `sv-mini ${r.status}`; mini.innerHTML = `<b>${ok ? '✓ 맞음' : r.status === 'review' ? '△ 확인 필요' : '✗ 다시 보기'}</b> ${r.score}/${r.max}점 <button type="button" class="linkbtn" id="svJump">${ok ? '해설' : '해설·모범 답안'} ↓</button>`; }
   $('#result').innerHTML = `
+    ${worryLine(q)}
     <div class="verdict ${r.status}">${head}<span>${r.score} / ${r.max}점</span></div>
     ${ok ? '' : expl}
     ${ok ? '' : `<div class="actions">
@@ -856,7 +918,7 @@ function renderExamHome(sync = true) {
 
 function startExam(test) {
   const saved = arr(drafts[test.id]);
-  exam = { test, answers: testQs(test).map((q, qi) => q.fields.map((_, fi) => String(arr(saved[qi])[fi] ?? ''))), built: {} };
+  exam = { test, answers: testQs(test).map((q, qi) => q.fields.map((_, fi) => String(arr(saved[qi])[fi] ?? ''))), built: {}, later: new Set() };
   renderTake();
   scrollTo(0, 0);
 }
@@ -870,11 +932,13 @@ function renderTake() {
       <div class="actions"><span id="progress" class="progress"></span>
         <button type="button" class="btn line sm" id="leaveExam">나가기</button>
         <button type="button" class="btn sm" id="submitExam">제출하기</button></div>
+      <nav class="qpad" id="qpad" aria-label="문항 번호판">${qs.map((_, i) => `<button type="button" data-goq="${i}">${i + 1}</button>`).join('')}</nav>
+      <p class="qpad-key"><i class="k done"></i>푼 문항 <i class="k"></i>안 푼 문항 <i class="k later"></i>나중에 볼 문항</p>
     </div>
     <p class="muted">답은 쓰는 대로 임시 저장됩니다. 나갔다가 다시 들어와도 이어서 풀 수 있어요.</p>
     <ol class="exam-list">
       ${segments(qs).map(sg => sg.p
-        ? `<li class="rgroup"><div class="rg-passage card">${passageHTML(rPassages.get(sg.p), sg.idx)}</div><ol class="rg-qs">${sg.idx.map(i => xqHTML(qs[i], i, test)).join('')}</ol></li>`
+        ? `<li class="rgroup"><details class="rg-passage card" open><summary class="rg-fold">지문 ${rangeLabel(sg.idx)} <span class="op">접기</span><span class="cl">펴기</span></summary>${passageHTML(rPassages.get(sg.p), sg.idx)}</details><ol class="rg-qs">${sg.idx.map(i => xqHTML(qs[i], i, test)).join('')}</ol></li>`
         : sg.idx.map(i => xqHTML(qs[i], i, test)).join('')).join('')}
     </ol>
     <div class="exam-end card"><p>모든 문제를 다 풀었나요? 제출하면 바로 채점되고 성적표가 나옵니다.</p>
@@ -886,7 +950,8 @@ function renderTake() {
 /* 시험 문항 한 개 (문법 서술형 · 독해 객관식 · 독해 서술형) */
 function xqHTML(q, qi, test) {
   return `<li class="card xq" data-qi="${qi}">
-    <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${esc(typeName(q))}</span>${q.kind === 'reading' ? '' : `<span class="tag">${esc(q.topic)}</span>`}<span>${q.points}점</span></div>
+    <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${esc(typeName(q))}</span>${q.kind === 'reading' ? '' : `<span class="tag">${esc(q.topic)}</span>`}<span>${q.points}점</span>
+      <button type="button" class="later-btn" data-later="${qi}" aria-pressed="${!!exam.later?.has(qi)}">${exam.later?.has(qi) ? '★ 나중에 보기' : '☆ 나중에 보기'}</button></div>
     <p class="prompt">${esc(q.prompt)}</p>
     ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
     ${qBody(q)}
@@ -897,7 +962,7 @@ function xqHTML(q, qi, test) {
   </li>`;
 }
 const choicesHTML = (q, name, val) => `<div class="choices" role="radiogroup" aria-label="선택지">${q.choices.map((c, i) =>
-  `<label class="choice"><input type="radio" name="${name}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''}><span class="cn">${Reading.NUM[i]}</span><span>${rich(c)}</span></label>`).join('')}</div>`;
+  `<label class="choice"><input type="radio" name="${name}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''}><span class="cn">${Reading.NUM[i]}</span><span class="ct">${rich(c)}</span><button type="button" class="ch-x" data-strike="1" aria-pressed="false" aria-label="${i + 1}번 보기 지우기" title="보기 지우기">✕</button></label>`).join('')}</div>`;
 // 같은 지문 문항을 묶음: [{ p: 지문 id 또는 null, idx: [문항 번호…] }]
 function segments(qs) {
   const out = [];
@@ -911,7 +976,10 @@ function passageHTML(p, idx) {
 }
 
 const answeredCount = () => exam.answers.filter(a => a.some(v => v.trim())).length;
-function updateProgress() { const p = $('#progress'); if (p) p.textContent = `답한 문항 ${answeredCount()} / ${exam.answers.length}`; }
+function updateProgress() {
+  const p = $('#progress'); if (p) p.textContent = `답한 문항 ${answeredCount()} / ${exam.answers.length}`;
+  document.querySelectorAll('#qpad [data-goq]').forEach(b => { const i = +b.dataset.goq; b.classList.toggle('done', exam.answers[i].some(v => v.trim())); b.classList.toggle('later', !!exam.later?.has(i)); });
+}
 function saveDraft() { drafts[exam.test.id] = exam.answers; saveDrafts(); }
 
 function syncExamChips(qi) {
@@ -926,7 +994,8 @@ function syncExamChips(qi) {
 
 async function submitExam(btn) {
   const left = exam.answers.length - answeredCount();
-  const msg = left ? `답하지 않은 문항이 ${left}개 있어요. 그래도 제출할까요? 제출하면 고칠 수 없습니다.` : '제출하면 답을 고칠 수 없습니다. 제출할까요?';
+  const lat = exam.later?.size ? ` '나중에 보기'로 표시한 문항도 ${exam.later.size}개 있어요.` : '';
+  const msg = (left ? `답하지 않은 문항이 ${left}개 있어요.${lat} 그래도 제출할까요? 제출하면 고칠 수 없습니다.` : `${lat ? lat.trim() + ' ' : ''}제출하면 답을 고칠 수 없습니다. 제출할까요?`);
   if (!(await ask(msg, '제출하기'))) return;
   const { test } = exam, qs = testQs(test);
   const isSelf = test.id === 'self', rt = test.retest ? test : null;
@@ -1152,7 +1221,16 @@ function renderAssign() {
 }
 
 /* ===== 독해 지문 담기 · 올리기 (선생님) ===== */
-let rPage = 0, rPrepared = null;
+let rPage = 0, rPrepared = null, rCell = null;   // rCell: 격자에서 고른 { g, k }
+const R_KINDS = ['학평', '모고', '수특', '수능', '사설'], R_ROWS = [[1, '예비고1 · 고1 자료'], [2, '예비고2 · 고2 자료'], [3, '예비고3 · 고3 자료'], [0, '학년 미정']];
+function renderRGrid() {
+  const cnt = {}; rbank.passages.forEach(p => { const c = Reading.sourceCell(p.source), k = `${c.g}|${c.k}`; cnt[k] = (cnt[k] || 0) + 1; });
+  const kinds = [...R_KINDS, ...['내신', '기타'].filter(k => R_ROWS.some(([g]) => cnt[`${g}|${k}`]))];
+  const rows = R_ROWS.filter(([g]) => g || kinds.some(k => cnt[`0|${k}`]));
+  $('#rGrid').innerHTML = rbank.passages.length ? `<thead><tr><th></th>${kinds.map(k => `<th>${k}</th>`).join('')}</tr></thead><tbody>${rows.map(([g, lab]) => `<tr><th>${lab}</th>${kinds.map(k => {
+    const n = cnt[`${g}|${k}`] || 0, on = rCell && rCell.g === g && rCell.k === k;
+    return `<td><button type="button" data-rcell="${g}|${k}" ${n ? '' : 'disabled'} aria-pressed="${on}">${n || '–'}</button></td>`; }).join('')}</tr>`).join('')}</tbody>` : '';
+}
 function renderReadingBank() {
   const box = $('#readingBank'); if (!box) return;
   box.hidden = !isTeacher() || !Backend.listReading;
@@ -1165,8 +1243,10 @@ function renderReadingBank() {
   if (rbankErr) { $('#rList').innerHTML = `<li class="empty fail">${esc(rbankErr)} ${rulesOld ? '— 위 안내대로 서버 규칙을 새로 게시해 주세요.' : ''}</li>`; $('#rPager').innerHTML = ''; return; }
   const kw = $('#rSearch').value.trim().toLowerCase(), type = ts.value;
   const qsOf = p => [...rItems.values()].filter(q => q.passage === p.id && (!type || q.type === type));
+  renderRGrid();
   const list = rbank.passages.filter(p => {
     if (type && !qsOf(p).length) return false;
+    if (rCell) { const c = Reading.sourceCell(p.source); if (c.g !== rCell.g || c.k !== rCell.k) return false; }
     return !kw || [Reading.sourceLabel(p.source), p.card?.topic, p.card?.gist, p.text, ...(p.scope || [])].join(' ').toLowerCase().includes(kw);
   });
   const pages = Math.max(1, Math.ceil(list.length / PAGE)); rPage = Math.min(rPage, pages - 1);
@@ -1187,7 +1267,8 @@ function renderReadingBank() {
 $('#rSearch').addEventListener('input', () => { rPage = 0; renderReadingBank(); });
 $('#rType').addEventListener('change', () => { rPage = 0; renderReadingBank(); });
 $('#readingBank').addEventListener('click', async e => {
-  const pg = e.target.closest('[data-rpage]'), add = e.target.closest('[data-rcart]'), del = e.target.closest('[data-rdel]');
+  const pg = e.target.closest('[data-rpage]'), add = e.target.closest('[data-rcart]'), del = e.target.closest('[data-rdel]'), cell = e.target.closest('[data-rcell]');
+  if (cell) { const [g, k] = cell.dataset.rcell.split('|'); rCell = rCell && rCell.g === +g && rCell.k === k ? null : { g: +g, k }; rPage = 0; renderReadingBank(); return; }
   if (pg) { rPage = +pg.dataset.rpage; renderReadingBank(); $('#rList').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); return; }
   if (add) {
     const type = $('#rType').value, ids = [...rItems.values()].filter(q => q.passage === add.dataset.rcart && (!type || q.type === type)).map(q => q.id);
@@ -1666,6 +1747,9 @@ $('#view-exam').addEventListener('click', async e => {
   else if (t.dataset.reset) { exam.built[+t.dataset.reset] = []; syncExamChips(+t.dataset.reset); }
   else if (t.id === 'submitExam' || t.id === 'submitExam2') submitExam(t);
   else if (t.id === 'leaveExam') { saveDraft(); renderExamHome(); scrollTo(0, 0); }
+  else if (t.dataset.goq) { const el = document.querySelector(`#examTake .xq[data-qi="${t.dataset.goq}"]`); if (el) { const y = el.getBoundingClientRect().top + scrollY - ($('.exam-bar')?.offsetHeight || 0) - 110; scrollTo({ top: y, behavior: calm() ? 'auto' : 'smooth' }); } }
+  else if (t.dataset.later) { const i = +t.dataset.later; exam.later.has(i) ? exam.later.delete(i) : exam.later.add(i); t.setAttribute('aria-pressed', exam.later.has(i)); t.textContent = exam.later.has(i) ? '★ 나중에 보기' : '☆ 나중에 보기'; updateProgress(); }
+  else if (t.dataset.strike) { const c = t.closest('.choice'); c.classList.toggle('struck'); t.setAttribute('aria-pressed', c.classList.contains('struck')); }
 });
 $('#view-exam').addEventListener('input', e => {
   if (!exam) return;

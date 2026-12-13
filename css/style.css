@@ -808,3 +808,63 @@ body.hw-on #view-bank .today-card{display:none}
 .auto-go .btn{min-width:160px}
 #atMsg{margin:0;font-size:14px;line-height:1.7;flex:1 1 320px}
 @media(max-width:640px){.auto-grid{grid-template-columns:1fr 1fr}.auto-grid label:first-child{grid-column:1/-1}.auto-card{padding:14px}}
+/* ===== 디자인 보강 2차 ===== */
+/* 학생 아래 메뉴: 홈·시험·오답노트·MY 네 칸 (가운데 버튼은 선생님만) */
+@media(max-width:640px){
+  body[data-role=student][data-auth=in] .tabbar{grid-template-columns:repeat(4,1fr)}
+  body[data-role=student] #tbMain{display:none!important}
+}
+/* 문제 풀기: 진행 막대, 채점 버튼 아래 고정, 결과 한 줄 */
+.sv-prog{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);margin:-4px 0 4px}
+.sv-prog b{color:var(--ink)}
+.sv-prog i{flex:1;height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.sv-prog i b{display:block;height:100%;background:var(--brand)}
+.sv-mini{display:none}
+@media(max-width:640px){
+  .sv-bar{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;background:var(--card);margin:0 -14px;padding:10px 14px;border-top:1px solid var(--line);box-shadow:0 -8px 18px -14px rgb(16 24 40/.35);display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+  .sv-bar .btn{width:100%}
+  .sv-mini:not([hidden]){display:flex;grid-column:1/-1;align-items:center;gap:8px;flex-wrap:wrap;font-size:14.5px;padding:8px 12px;border-radius:10px}
+  .sv-mini.correct{background:var(--ok-soft);color:var(--ok)}
+  .sv-mini.wrong{background:var(--bad-soft);color:var(--bad)}
+  .sv-mini.review{background:var(--warn-soft);color:var(--warn)}
+  .sv-mini .linkbtn{margin-left:auto;color:inherit}
+}
+/* 틀린 단어 */
+mark.wbad{background:transparent;color:inherit;border:1.5px solid var(--bad);border-radius:4px;padding:0 3px}
+/* 고민 한 줄 */
+.worry{display:grid;gap:8px;justify-items:start;padding:14px 16px;margin-bottom:12px;border-left:3px solid var(--brand);background:var(--brand-soft);border-radius:0 10px 10px 0}
+.worry p{margin:0;font-weight:700;font-size:16px}
+.worry small{color:var(--mut);font-size:12.5px}
+/* 시험: 문항 번호판·나중에 보기 */
+.qpad{flex-basis:100%;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:2px 0}
+.qpad button{flex:none;min-width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.qpad button.done{background:var(--brand);border-color:var(--brand);color:#fff}
+.qpad button.later{box-shadow:inset 0 -3px 0 var(--warn);border-color:var(--warn)}
+.qpad-key{flex-basis:100%;margin:0;font-size:12px;color:var(--mut);display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center}
+.qpad-key .k{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid var(--line);margin-right:-6px;vertical-align:-1px}
+.qpad-key .k.done{background:var(--brand);border-color:var(--brand)}.qpad-key .k.later{border-color:var(--warn);box-shadow:inset 0 -3px 0 var(--warn)}
+.later-btn{margin-left:auto;background:none;border:1px solid var(--line);border-radius:99px;padding:3px 10px;font:inherit;font-size:12.5px;color:var(--mut);cursor:pointer}
+.later-btn[aria-pressed=true]{border-color:var(--warn);color:var(--warn);font-weight:700}
+@media(max-width:640px){.qpad-key{display:none}}
+/* 독해: 보기 지우기, 휴대폰 지문 접기 */
+.choice{position:relative}
+.choice .ch-x{margin-left:auto;flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--mut);font-size:12px;cursor:pointer;align-self:center}
+.choice.struck .ct{text-decoration:line-through;text-decoration-thickness:1.5px;color:var(--mut)}
+.choice.struck .ch-x{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.rg-fold{display:none}
+@media(max-width:820px){
+  .rg-fold{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;font-size:14.5px;list-style:none;padding:2px 0 8px}
+  .rg-fold::-webkit-details-marker{display:none}
+  .rg-fold .op,.rg-fold .cl{font-size:13px;color:var(--brand);font-weight:600}
+  details.rg-passage[open] .rg-fold .cl,details.rg-passage:not([open]) .rg-fold .op{display:none}
+  details.rg-passage:not([open]) .rg-fold{padding-bottom:2px}
+}
+/* 독해 지문 격자 (선생님) */
+.r-grid-wrap{overflow-x:auto;margin:4px 0 12px}
+.r-grid{border-collapse:collapse;font-size:14px;min-width:100%}
+.r-grid th,.r-grid td{border:1px solid var(--line);padding:0;text-align:center}
+.r-grid thead th{padding:6px 10px;background:var(--bg);font-weight:700}
+.r-grid tbody th{padding:6px 12px;text-align:left;font-weight:700;white-space:nowrap;background:var(--bg)}
+.r-grid button{width:100%;min-height:38px;border:0;background:none;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
+.r-grid button:disabled{color:var(--mut);font-weight:400;cursor:default}
+.r-grid button[aria-pressed=true]{background:var(--brand);color:#fff}

@@ -62,9 +62,17 @@
   function build(bank, o) {
     const r = rng(o.seed ?? 1), ex = new Set(o.exclude || []);
     const all = bank.filter(q => fits(q, o));
-    let pool = all.filter(q => !ex.has(q.id));
-    const reused = pool.length < o.count;           // 새 문제가 모자라면 낸 적 있는 문제도 씀
-    if (reused) pool = all;
+    const pool = all.filter(q => !ex.has(q.id));
+    if (pool.length < o.count && ex.size && pool.length < all.length) {   // 새 문제가 모자라면: 새 문제 전부 + 낸 적 있는 문제로 채움
+      const a = pool.length ? build(bank, { ...o, count: pool.length }) : { ids: [] };
+      const b = build(bank, { ...o, count: o.count - a.ids.length, exclude: a.ids.concat(pool.map(q => q.id)) });
+      const ids = [...a.ids, ...b.ids], qs = ids.map(id => all.find(q => q.id === id)), order = o.order || [];
+      qs.sort((x, y) => ((order.indexOf(x.topic) + 1 || 1e4) - (order.indexOf(y.topic) + 1 || 1e4)) || x.topic.localeCompare(y.topic, 'ko') || x.level - y.level);
+      const byLevel = { 1: 0, 2: 0, 3: 0 }, byTopic = {}; qs.forEach(q => { byLevel[q.level]++; byTopic[q.topic] = (byTopic[q.topic] || 0) + 1; });
+      const mix = o.mix || PRESETS.even;
+      return { ids: qs.map(q => q.id), byTopic, byLevel, want: apportion({ 1: mix[1] || 0, 2: mix[2] || 0, 3: mix[3] || 0 }, qs.length), short: Math.max(0, o.count - qs.length), avail: all.length, fresh: pool.length, reused: true };
+    }
+    const reused = false;
     const topics = [...new Set(pool.map(q => q.topic))];
     const order = o.order || [];
     topics.sort((a, b) => ((order.indexOf(a) + 1 || 1e4) - (order.indexOf(b) + 1 || 1e4)) || a.localeCompare(b, 'ko'));

@@ -148,7 +148,7 @@
   function sourceLabel(src) {
     const x = obj(src);
     if (x.label) return String(x.label);
-    const kind = { mock: '모의고사', suneung: '수능', ebs: '수능특강', school: '내신' }[x.kind] || s(x.kind);
+    const kind = { mock: '모의고사', suneung: '수능', ebs: '수능특강', school: '내신', private: '사설' }[x.kind] || s(x.kind);
     const head = [x.year && `${x.year}`, x.grade && `고${x.grade}`, x.month && `${x.month}월`, kind].filter(Boolean).join(' ');
     return [head, x.lesson && `${x.lesson}강`, x.number && `${x.number}번`].filter(Boolean).join(' ');
   }
@@ -156,7 +156,13 @@
   function arr(v) { return Array.isArray(v) ? v : []; }
   function obj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
 
-  const api = { TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
+  // 자료 칸: 학년(1~3, 모르면 0)과 종류(학평·모고·수특·수능·사설·내신·기타)
+  function sourceCell(src) {
+    const x = obj(src), g = [1, 2, 3].includes(+x.grade) ? +x.grade : 0;
+    const k = x.kind === 'mock' ? (g === 3 ? '모고' : '학평') : x.kind === 'ebs' ? '수특' : x.kind === 'suneung' ? '수능' : x.kind === 'private' ? '사설' : x.kind === 'school' ? '내신' : '기타';
+    return { g: g || (['수특', '수능', '모고'].includes(k) ? 3 : 0), k };
+  }
+  const api = { sourceCell, TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Reading = api;
 })(typeof window !== 'undefined' ? window : globalThis);

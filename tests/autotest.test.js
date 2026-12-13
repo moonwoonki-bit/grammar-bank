@@ -49,3 +49,11 @@ test('swap: 같은 단원·난이도의 다른 문제로', () => {
   const id = r.ids[0], cur = qs.find(q => q.id === id), n = A.swap(qs, r.ids, id, { seed: 1 }), nq = qs.find(q => q.id === n);
   assert.ok(n && !r.ids.includes(n)); assert.equal(nq.topic, cur.topic); assert.equal(nq.level, cur.level);
 });
+
+test('build: 새 문제가 모자라면 새 문제를 모두 쓰고 나머지만 낸 문제로', () => {
+  const one = [topics[0]], ids = qs.filter(q => q.topic === one[0]).map(q => q.id);
+  const used = ids.slice(0, ids.length - 3);
+  const r = A.build(qs, { topics: one, types: [], count: 6, mix: A.PRESETS.even, exclude: used, seed: 9 });
+  assert.equal(r.ids.length, 6); assert.ok(r.reused); assert.equal(r.fresh, 3);
+  assert.ok(ids.slice(-3).every(id => r.ids.includes(id)), '새 문제 3개 모두 포함');
+});
