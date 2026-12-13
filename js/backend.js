@@ -62,6 +62,7 @@
         if (!res.self && all[res.testId]) throw new BackendError('이미 제출한 시험입니다.', 'exists');
         all[res.testId] = { ...res, uid: me.id }; store.set('results', all);
       },
+      async resultsOfUser(uid) { return Auth.resultsOnThisDevice().filter(r => (r.user.uid || r.user.id) === uid).map(r => r.result); },
       async listResults(testId) { return Auth.resultsOnThisDevice().filter(r => r.result.testId === testId).map(r => ({ user: r.user, result: r.result })); },
       async resetResult(testId, uid) {
         const s = Auth.store(uid), all = s.get('results', {}) || {};
@@ -328,6 +329,8 @@
         const [rs, users] = await Promise.all([query('results', 'testId', testId), this.listUsers()]);
         return rs.map(d => { const r = parseResult(d); return { user: users.find(u => u.uid === r.uid) || { id: '?', name: '(삭제된 계정)', class: '', role: 'student', uid: r.uid }, result: r }; });
       },
+      // 학생 한 명의 모든 결과 (배정 시험 + 재시험·자기 시험) — 학부모용 분석표
+      async resultsOfUser(uid) { return (await query('results', 'uid', uid)).map(r => parseResult(r)); },
       async resetResult(testId, uid) { await delDoc(`results/${testId}__${uid}`); },
       async listUsers() {
         if (me.role !== 'teacher') return [me];

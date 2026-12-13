@@ -255,14 +255,17 @@ function similarTo(q) {
   return pick(pool.filter(x => x.topic === q.topic)) || pick(pool.filter(x => x.type === q.type));
 }
 
-/* 재시험: 정답률 RETEST_CUT% 이하면 틀린 문제 해설을 확인한 뒤 같은 문법의 다른 문제로 다시 시험
+/* 재시험(오답 클리닉): 첫 시험 정답률 RETEST_CUT% 이하면 틀린 문제 해설을 확인한 뒤 같은 문법의 다른 문제로 다시 시험.
+   재시험에서 또 틀린 문제가 있으면 다 맞힐 때까지 다음 차수가 계속 만들어짐(횟수 제한 없음).
+   같은 문법에 새 문제가 없으면 해설을 본 뒤 틀린 그 문제를 다시 냄.
    (기록은 drafts._retests에 함께 저장 — 서버 규칙 변경 없이) */
-const RETEST_CUT = 80, RETEST_MAX = 3;
+const RETEST_CUT = 80, CONCEPT_ROUND = 3;   // 클리닉 3차부터: 경고 + 개념 복습을 마쳐야 재시험
+const rtLeft = rt => rt.wrong.filter(i => !rt.studied.includes(i)).length + (rt.concepts || []).filter(t => !(rt.read || []).includes(t)).length;
 const retests = () => (Array.isArray(drafts._retests) ? drafts._retests : (drafts._retests = []));
 const retestFor = resId => retests().find(r => r.from === resId);
 function makeRetest(res, prev) {
   const round = (prev?.round || 0) + 1;
-  if (round > RETEST_MAX || pct(res.score, res.max) > RETEST_CUT) return null;
+  if (prev ? res.items.every(it => it.status === 'correct') : pct(res.score, res.max) > RETEST_CUT) return null;
   const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [], perPassage = {};
   res.items.forEach((it, i) => {
     if (it.status === 'correct') return;
@@ -282,7 +285,7 @@ function makeRetest(res, prev) {
     }
     wrong.push(i);
     const pool = all().filter(x => x.topic === q.topic && !used.has(x.id));
-    if (!pool.length) return;
+    if (!pool.length) { if (!qs.includes(q.id)) qs.push(q.id); return; }
     const rank = x => (x.type === q.type ? 0 : 2) + (attempts[x.id]?.status === 'correct' ? 1 : 0);
     const best = Math.min(...pool.map(rank)), c = pool.filter(x => rank(x) === best);
     const pick = c[Math.floor(Math.random() * c.length)];
@@ -290,8 +293,9 @@ function makeRetest(res, prev) {
   });
   if (!qs.length) return null;
   const base = prev?.baseTitle || res.title;
+  const cTopics = round >= CONCEPT_ROUND ? [...new Set(wrong.map(i => byId(res.questionIds[i])).filter(q => q && q.kind !== 'reading').map(q => q.topic))] : [];
   return { id: `retest-${Date.now().toString(36)}`, retest: true, round, from: res.testId, baseTitle: base,
-    title: `재시험 ${round}차 · ${base}`, classes: [], questions: qs, chain: [...used], wrong, studied: [], created: today() };
+    title: `재시험 ${round}차 · ${base}`, classes: [], questions: qs, chain: [...used], wrong, studied: [], concepts: cTopics, read: [], created: today() };
 }
 
 function recordAttempt(q, r) {
@@ -641,8 +645,15 @@ function renderGrowth() {
 
 /* 공지 · 시험 일정 (공지는 data/notices.json) */
 let notices = null, boardTab = 'notice', noticeEditing = false;
-let topicOrder = [];   // data/taxonomy.json 단원 순서
-fetch('data/taxonomy.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t?.units) topicOrder = t.units.flatMap(u => u.topics.map(x => x.name)); }).catch(() => {});
+let topicOrder = [], taxUnits = [];   // data/taxonomy.json 단원 순서
+let concepts = {};   // data/concepts.json 문법 항목별 개념 정리 (클리닉 3차부터 복습)
+fetch('data/concepts.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(c => { concepts = c || {}; }).catch(() => {});
+fetch('data/taxonomy.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(t => {
+  if (!t?.units) return;
+  taxUnits = t.units.map(u => ({ name: u.name, topics: u.topics.map(x => x.name) }));
+  topicOrder = taxUnits.flatMap(u => u.topics);
+  renderAuto();
+}).catch(() => {});
 async function loadNotices() {
   try { const r = await fetch('data/notices.json', { cache: 'no-cache' }); notices = r.ok ? await r.json() : []; }
   catch { notices = []; }
@@ -913,12 +924,13 @@ function renderExamHome(sync = true) {
   exam = null; examPanel('examHome');
   if (sync) syncExams();
   const mine = myTests();
-  const rts = retests().map(rt => { const left = rt.wrong.filter(i => !rt.studied.includes(i)).length;
+  const rts = retests().map(rt => { const left = rtLeft(rt);
     return `<div class="test-card card retest">
       <div class="tags"><span class="tag hot">${rt.questions.every(isR) ? '확인 문제' : '재시험'}</span><span class="tag">${esc(rt.created)}</span></div>
       <h3>${esc(rt.title)}</h3>
-      <p class="muted">${rt.questions.length}문항 · ${left ? `틀린 문제 해설 ${left}개를 먼저 확인하세요` : '해설 확인 완료'}</p>
-      ${left ? `<button type="button" class="btn line" data-report="${esc(rt.from)}">해설 확인하러 가기</button>` : `<button type="button" class="btn" data-take="${esc(rt.id)}">${drafts[rt.id] ? '이어 풀기' : '재시험 보기'}</button>`}
+      <p class="muted">${rt.questions.length}문항 · ${left ? (rt.concepts?.length ? `개념 복습과 해설 확인 ${left}개가 남았어요` : `틀린 문제 해설 ${left}개를 먼저 확인하세요`) : '해설 확인 완료'}</p>
+      ${rt.round >= CONCEPT_ROUND ? `<p class="rt-warn-line">⚠ ${rt.round}번째 클리닉이에요. 개념부터 다시 보고 풀어요.</p>` : ''}
+      ${left ? `<button type="button" class="btn line" data-report="${esc(rt.from)}">${rt.concepts?.length ? '개념 복습하러 가기' : '해설 확인하러 가기'}</button>` : `<button type="button" class="btn" data-take="${esc(rt.id)}">${drafts[rt.id] ? '이어 풀기' : '재시험 보기'}</button>`}
     </div>`; }).join('');
   $('#assignedList').innerHTML = rts + (mine.length ? mine.map(t => {
     const qs = testQs(t), res = results[t.id] && regrade(results[t.id]), draft = drafts[t.id];
@@ -1068,12 +1080,24 @@ function reportHTML(res, who, teacherView) {
   const weak = topics.filter(x => x.p < 70).slice(0, 3);
   const wrongIdx = res.items.map((it, i) => (it.status !== 'correct' ? i : -1)).filter(i => i >= 0);
   const rt = !teacherView && retestFor(res.testId);
-  const left = rt ? rt.wrong.filter(i => !rt.studied.includes(i)).length : 0;
+  const left = rt ? rtLeft(rt) : 0;
+  const cl = rt?.concepts || [], cRead = rt?.read || [];
+  const conceptBox = rt && rt.round >= CONCEPT_ROUND ? `<section class="rt-warn no-print" id="conceptBox">
+      <div class="rt-warn-head"><b>⚠ ${rt.round}번째 오답 클리닉이에요</b>
+        <p>같은 문법을 여러 번 틀리고 있어요. 문제를 더 풀기 전에 <b>개념부터 다시</b> 잡아요. 아래 개념 정리를 읽고 항목마다 <b>[개념 확인]</b>을 누르면 재시험이 열립니다. 어려우면 선생님께 꼭 질문하세요.</p></div>
+      ${cl.length ? `<div class="concepts">${cl.map(t => { const c = concepts[t], done = cRead.includes(t); return `<article class="concept${done ? ' done' : ''}">
+        <h3>${esc(t)}</h3>
+        ${c ? `<ul>${c.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        <div class="c-ex">${c.ex.map(x => `<p>${esc(x)}</p>`).join('')}</div>
+        <p class="c-trap"><b>함정</b> ${esc(c.trap)}</p>` : '<p class="muted">이 항목의 개념 정리는 아래 틀린 문제 해설로 대신합니다.</p>'}
+        <button type="button" class="btn ${done ? 'line ' : ''}sm" data-concept="${esc(t)}" ${done ? 'disabled' : ''}>${done ? '✓ 개념 확인함' : '개념 확인'}</button>
+      </article>`; }).join('')}</div>` : ''}
+    </section>` : '';
   const retestBox = rt ? `<div class="retest-box no-print" id="retestBox">
-      <div><b>정답률 ${p}% · ${rt.questions.every(isR) ? '확인 문제' : '재시험'} 대상이에요</b>
-        <p>${RETEST_CUT}% 이하라 ${rt.questions.every(isR) ? `<b>틀린 지문의 다른 유형 확인 문제 ${rt.questions.length}개</b>를 풀면 통과예요.` : `<b>같은 문법${rt.questions.some(isR) ? '·같은 지문' : ''}의 다른 문제 ${rt.questions.length}개</b>로 재시험을 봅니다.`} 아래 <b>틀린 문제 해설</b>을 읽고 문제마다 <b>[해설 확인]</b>을 눌러 주세요.</p></div>
-      <button type="button" class="btn" data-take="${esc(rt.id)}" ${left ? 'disabled' : ''}>${left ? `해설 ${left}개 더 확인하면 재시험` : '재시험 보기'}</button>
-    </div>` : '';
+      <div><b>정답률 ${p}% · ${rt.questions.every(isR) ? '확인 문제' : `재시험 ${rt.round}차`} 대상이에요</b>
+        <p>${rt.round > 1 ? '다 맞힐 때까지 이어지는 오답 클리닉이에요. 틀린 문제가 남아 있어' : `${RETEST_CUT}% 이하라`} ${rt.questions.every(isR) ? `<b>틀린 지문의 다른 유형 확인 문제 ${rt.questions.length}개</b>를 풀면 통과예요.` : `<b>같은 문법${rt.questions.some(isR) ? '·같은 지문' : ''}의 다른 문제 ${rt.questions.length}개</b>로 재시험을 봅니다.`} 아래 <b>틀린 문제 해설</b>을 읽고 문제마다 <b>[해설 확인]</b>을 눌러 주세요.</p></div>
+      <button type="button" class="btn" data-take="${esc(rt.id)}" ${left ? 'disabled' : ''}>${left ? `${cl.length ? '개념·해설' : '해설'} ${left}개 더 확인하면 재시험` : '재시험 보기'}</button>
+    </div>${conceptBox}` : '';
 
   return `<article class="report card">
     <header class="report-head">
@@ -1146,6 +1170,7 @@ function renderSheet() {
   $('#sheetTotal').textContent = qs.reduce((s, q) => s + q.points, 0);
   $('#paperTotal').textContent = $('#sheetTotal').textContent;
   $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가';
+  $('#paperDate').textContent = today().replace(/-/g, '.'); $('#paperCount').textContent = qs.length + '문항';
   const hasR = qs.some(q => q.kind === 'reading');
   $('.paper-top span').textContent = hasR ? (qs.every(q => q.kind === 'reading') ? '고등 영어 · 독해' : '고등 영어 · 문법 · 독해') : '고등 영어 · 문법 서술형';
   const keyLine = q => q.format === 'choice'
@@ -1153,7 +1178,7 @@ function renderSheet() {
     : q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>');
   const qItem = (q, n) => `<li value="${n}">
       <span class="rm-wrap no-print">${q.kind === 'reading' ? '' : `<button type="button" class="btn line sm" data-swap="${esc(q.id)}">바꾸기</button>`}<button type="button" class="btn line sm rm" data-id="${esc(q.id)}">빼기</button></span>
-      <b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
+      <span class="q-code" title="문항 코드">Q-${esc(q.id)}</span><b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
       ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
       ${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
       ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
@@ -1192,19 +1217,35 @@ function renderAuto() {
   $('#atClass').innerHTML = '<option value="">반 고르지 않음</option>' + cls.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   $('#atClass').value = cls.includes(cur) ? cur : '';
   if (!$('#atTypes').children.length) $('#atTypes').innerHTML = Object.entries(TYPES).map(([k, v]) => `<label class="check box-opt"><input type="checkbox" name="att" value="${k}" checked> ${v}</label>`).join('');
-  const keep = new Set([...document.querySelectorAll('#atTopics input:checked')].map(x => x.value));
+  const keep = new Set([...document.querySelectorAll('#atTopics .boxes input:checked')].map(x => x.value));
   const qs = all().filter(q => q.kind !== 'reading'), n = {}; qs.forEach(q => { n[q.topic] = (n[q.topic] || 0) + 1; });
   const tps = [...topicOrder.filter(t => n[t]), ...Object.keys(n).filter(t => !topicOrder.includes(t))];
-  $('#atTopics').innerHTML = tps.map(t => `<label class="check box-opt"><input type="checkbox" name="att2" value="${esc(t)}"${keep.has(t) ? ' checked' : ''}> ${esc(t)} <small class="muted">${n[t]}</small></label>`).join('');
+  // 단원 트리: 대단원 체크 = 그 아래 항목 전체 (ISL식 단원 선택)
+  const opt = t => `<label class="check box-opt"><input type="checkbox" name="att2" value="${esc(t)}"${keep.has(t) ? ' checked' : ''}> ${esc(t)} <small class="muted">${n[t]}</small></label>`;
+  const groups = taxUnits.map(u => ({ name: u.name, topics: u.topics.filter(t => n[t]) })).filter(g => g.topics.length);
+  const rest = tps.filter(t => !groups.some(g => g.topics.includes(t)));
+  if (rest.length) groups.push({ name: '기타', topics: rest });
+  $('#atTopics').innerHTML = groups.map((g, i) => `<div class="unit-row"><label class="check unit-head"><input type="checkbox" data-unit="${i}"> ${esc(g.name)} <small class="muted">${g.topics.reduce((a, t) => a + n[t], 0)}</small></label><div class="boxes">${g.topics.map(opt).join('')}</div></div>`).join('');
+  syncUnits();
   const has = !!$('#atClass').value;
   $('#atNoRepeat').disabled = $('#atWeak').disabled = !has;
   $('#atMix').options[0].textContent = has ? '반 수준에 맞춤' : '반 수준에 맞춤 (반을 고르면)';
 }
+function syncUnits() {
+  document.querySelectorAll('#atTopics .unit-row').forEach(r => {
+    const xs = [...r.querySelectorAll('.boxes input')], on = xs.filter(x => x.checked).length, h = r.querySelector('[data-unit]');
+    h.checked = on === xs.length; h.indeterminate = on > 0 && on < xs.length;
+  });
+}
+$('#atTopics').addEventListener('change', e => {
+  if (e.target.dataset.unit != null) e.target.closest('.unit-row').querySelectorAll('.boxes input').forEach(x => { x.checked = e.target.checked; });
+  syncUnits();
+});
 $('#atClass').addEventListener('change', renderAuto);
-$('#atAll').addEventListener('click', () => document.querySelectorAll('#atTopics input').forEach(x => { x.checked = true; }));
-$('#atNone').addEventListener('click', () => document.querySelectorAll('#atTopics input').forEach(x => { x.checked = false; }));
+$('#atAll').addEventListener('click', () => { document.querySelectorAll('#atTopics input').forEach(x => { x.checked = true; }); syncUnits(); });
+$('#atNone').addEventListener('click', () => { document.querySelectorAll('#atTopics input').forEach(x => { x.checked = false; }); syncUnits(); });
 $('#atBuild').addEventListener('click', e => {
-  const topics = [...document.querySelectorAll('#atTopics input:checked')].map(x => x.value);
+  const topics = [...document.querySelectorAll('#atTopics .boxes input:checked')].map(x => x.value);
   const types = [...document.querySelectorAll('#atTypes input:checked')].map(x => x.value);
   const count = Math.round(+$('#atCount').value);
   if (!topics.length) { $('#atMsg').textContent = '단원을 하나 이상 고르세요.'; return; }
@@ -1539,7 +1580,7 @@ function renderStudents() {
     ${list.map(u => { const [n, p] = cell(u); return stuEdit === uidOf(u)
       ? `<tr class="stu-edit"><td colspan="8">${stuEditHTML(u)}</td></tr>`
       : `<tr><td>${esc(u.id)}</td><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td data-label="학교">${esc(u.school || '')}</td><td data-label="반 그룹">${arr(u.groups).map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td><td data-label="푼 문제">${n}</td><td data-label="정답률">${p}</td>
-         <td>${Backend.updateStudent ? `<button type="button" class="btn line sm" data-stu-edit="${esc(uidOf(u))}">수정</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">학생이 없습니다.</td></tr>'}</tbody>
+         <td><div class="actions"><button type="button" class="btn line sm" data-ana="${esc(uidOf(u))}">분석표</button>${Backend.updateStudent ? `<button type="button" class="btn line sm" data-stu-edit="${esc(uidOf(u))}">수정</button>` : ''}</div></td></tr>`; }).join('') || '<tr><td colspan="8" class="muted">학생이 없습니다.</td></tr>'}</tbody>
     <datalist id="schoolOpts">${schoolList().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <datalist id="gradeOpts">${[...new Set(['예비고1', '예비고2', '예비고3', ...gradeList()])].map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
   const done = list.map(u => stuStat[uidOf(u)]).filter(st => st && st.n);
@@ -1706,6 +1747,7 @@ function route() {
   if (!VIEWS[user.role].includes(v)) v = isTeacher() ? 'classes' : 'bank';
   if (v !== 'exam' && exam) { saveDraft(); exam = null; }
   ALL_VIEWS.forEach(x => { $('#view-' + x).hidden = x !== v; });
+  if (v !== 'students' && anaUid) closeAnalysis();
   $('#hero').hidden = v !== 'bank';
   document.querySelectorAll('.tabbar [data-tab]').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.querySelectorAll('.nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -1885,9 +1927,16 @@ $('#view-exam').addEventListener('click', async e => {
     } else if (id === 'self') { if (selfTest) startExam(selfTest); }
     else if (id.startsWith('retest-')) {
       const rt = retests().find(r => r.id === id);
-      if (rt && rt.wrong.every(i => rt.studied.includes(i))) startExam(rt);
+      if (rt && !rtLeft(rt)) startExam(rt);
     }
     else { const t = testById(id); if (t && !results[t.id]) startExam(t); }
+    return;
+  }
+  const cd = e.target.closest('[data-concept]');
+  if (cd) {
+    const rt = shownRes && retestFor(shownRes.testId), t = cd.dataset.concept;
+    if (rt) { rt.read ||= []; if (!rt.read.includes(t)) { rt.read.push(t); saveDrafts(); } }
+    if (shownRes) { const y = scrollY; showReport(shownRes, user, $('#examReport'), 'examReport'); scrollTo(0, y); }
     return;
   }
   const sd = e.target.closest('[data-studied]');
@@ -2010,7 +2059,65 @@ $('#stuForm').addEventListener('submit', e => {
     renderStudents();
   });
 });
+/* 학부모용 개인 학습 분석표 (ISL 개인진단 분석표·학습단원별 성취도 벤치마킹) */
+let anaUid = null, anaDays = 30;
+const anaBar = (p, cls, mark) => `<div class="ana-bar${mark ? ' ' + mark : ''}"><i style="width:${p ?? 0}%"></i>${cls != null ? `<s style="left:${cls}%" title="반 평균 ${cls}%"></s>` : ''}</div>`;
+async function openAnalysis(uid, days = anaDays) {
+  const u = allStudents().find(x => uidOf(x) === uid); if (!u) return;
+  anaUid = uid; anaDays = days;
+  const box = $('#anaSheet'); box.hidden = false; $('#view-students').classList.add('ana-open');
+  box.innerHTML = '<p class="muted ana-loading">분석표를 만드는 중…</p>'; scrollTo(0, 0);
+  const to = Date.now(), from = days ? to - days * 864e5 : 0;
+  const [results, attempts, cls] = await Promise.all([
+    Backend.resultsOfUser ? Backend.resultsOfUser(uid).catch(() => []) : [],
+    Backend.attemptsOf(uid).catch(() => ({})),
+    u.class ? classAttempts(u.class).catch(() => []) : []]);
+  if (anaUid !== uid) return;
+  const d = Analysis.build({ results, attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, from, to });
+  const fmt = t => { const x = new Date(t); return `${x.getFullYear()}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getDate()).padStart(2, '0')}`; };
+  const kpi = d.kpi, n = v => v == null ? '–' : v;
+  box.innerHTML = `<div class="ana-tools no-print">
+      <button type="button" class="btn line sm" id="anaClose">← 학생 목록</button>
+      <div class="seg" role="group" aria-label="기간">${[[30, '최근 1개월'], [90, '최근 3개월'], [0, '전체']].map(([v, l]) => `<button type="button" class="${v === days ? 'on' : ''}" data-ana-days="${v}">${l}</button>`).join('')}</div>
+      <button type="button" class="btn sm" id="anaPrint">인쇄 / PDF</button></div>
+    <article class="ana card">
+      <header class="ana-head">
+        <div><img src="img/logo.png" alt="엔픽영어" class="ana-logo"><h1>개인 학습 분석표</h1><p>고등 영어 · 문법 서술형</p></div>
+        <table class="ana-sign"><tr><th rowspan="2">확인</th><th>선생님</th><th>학부모</th><th>원장</th></tr><tr><td></td><td></td><td></td></tr></table>
+      </header>
+      <table class="ana-info"><tr><th>학원</th><td>엔픽영어</td><th>분반</th><td>${esc(u.class || '-')}</td><th>학생</th><td>${esc(u.name)}</td></tr>
+        <tr><th>기간</th><td colspan="3">${days ? fmt(from) : '처음'} ~ ${fmt(to)}</td><th>출력일</th><td>${fmt(to)}</td></tr></table>
+      <div class="ana-kpi">
+        <div><span>시험</span><b>${kpi.tests}<small>회</small></b></div>
+        <div><span>평균 점수</span><b>${n(kpi.avg)}<small>${kpi.avg != null ? '점' : ''}</small></b></div>
+        <div><span>최고 · 최저</span><b>${n(kpi.best)}<small> / ${n(kpi.worst)}</small></b></div>
+        <div><span>오답 클리닉</span><b>${kpi.retests}<small>회</small></b></div>
+        <div><span>푼 문제</span><b>${kpi.solved}<small>문항</small></b></div>
+      </div>
+      <h2 class="ana-h"><span>1</span>시험별 성취도</h2>
+      <div class="ana-scroll"><table class="ana-tbl"><thead><tr><th>No</th><th class="l">시험명</th><th>점수</th><th class="w">정답률</th><th class="lvc">하</th><th class="lvc">중</th><th class="lvc">상</th><th>응시일</th></tr></thead><tbody>
+        ${d.tests.map((t, i) => `<tr${t.retest ? ' class="rt"' : ''}><td>${i + 1}</td><td class="l">${t.retest ? '<span class="tag">클리닉</span> ' : ''}${esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="w">${anaBar(t.p)}<em>${t.p}%</em></td>${t.band.map(b => `<td class="lvc">${b.t ? `${b.c}/${b.t}` : '–'}</td>`).join('')}<td>${fmt(t.at).slice(2)}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">이 기간에 본 시험이 없습니다.</td></tr>'}
+      </tbody></table></div>
+      <p class="ana-note">난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능 수준. 클리닉은 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험입니다.</p>
+      <h2 class="ana-h"><span>2</span>문법 항목별 성취도</h2>
+      <div class="ana-legend"><span class="strong">우수 (80% 이상)</span><span class="weak">보완 필요 (60% 미만)</span><span class="cls">반 평균</span></div>
+      <table class="ana-tbl ana-topics"><thead><tr><th class="l">문법 항목</th><th>푼 문제</th><th class="w">정답률</th><th>반 평균</th></tr></thead><tbody>
+        ${d.topics.map(t => `<tr><td class="l">${t.mark === 'weak' ? '<b class="wk">보완</b> ' : t.mark === 'strong' ? '<b class="st">우수</b> ' : ''}${esc(t.topic)}</td><td>${t.n}</td><td class="w">${anaBar(t.p, t.cls, t.mark)}<em>${t.p}%</em></td><td>${t.cls == null ? '–' : t.cls + '%'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">이 기간에 푼 문제가 없습니다.</td></tr>'}
+      </tbody></table>
+      <h2 class="ana-h"><span>3</span>선생님 의견</h2>
+      <div class="ana-comment"><p>${esc(Analysis.comment(d, u.name))}</p><div class="ana-lines"></div></div>
+      <footer class="ana-foot">엔픽영어 EN·PEAK · 문법 서술형 문제은행</footer>
+    </article>`;
+}
+function closeAnalysis() { anaUid = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
+$('#anaSheet').addEventListener('click', e => {
+  const dd = e.target.closest('[data-ana-days]');
+  if (dd) openAnalysis(anaUid, +dd.dataset.anaDays);
+  else if (e.target.closest('#anaClose')) closeAnalysis();
+  else if (e.target.closest('#anaPrint')) { document.body.classList.add('print-ana'); print(); setTimeout(() => document.body.classList.remove('print-ana'), 500); }
+});
 $('#stuTable').addEventListener('click', e => {
+  const an = e.target.closest('[data-ana]'); if (an) { openAnalysis(an.dataset.ana); return; }
   const ed = e.target.closest('[data-stu-edit]'), sv = e.target.closest('[data-stu-save]'), lv = e.target.closest('[data-stu-leave]');
   if (lv) {
     const u = allStudents().find(x => uidOf(x) === lv.dataset.stuLeave); if (!u) return;

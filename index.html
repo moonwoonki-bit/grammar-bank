@@ -228,7 +228,7 @@
           <option value="easy">쉬움 위주 (3·3·2·1·1)</option><option value="hard">어려움 위주 (1·1·2·3·3)</option></select></label>
       </div>
       <fieldset><legend>유형</legend><div class="boxes" id="atTypes"></div></fieldset>
-      <fieldset><legend>단원 <button type="button" class="linkbtn" id="atAll">전체 선택</button> · <button type="button" class="linkbtn" id="atNone">전체 해제</button></legend><div class="boxes" id="atTopics"></div></fieldset>
+      <fieldset><legend>단원 <button type="button" class="linkbtn" id="atAll">전체 선택</button> · <button type="button" class="linkbtn" id="atNone">전체 해제</button></legend><div class="unit-tree" id="atTopics"></div></fieldset>
       <div class="auto-opts">
         <label class="check"><input id="atNoRepeat" type="checkbox" checked> 이 반에 낸 적 있는 문제 빼기</label>
         <label class="check"><input id="atWeak" type="checkbox" checked> 반이 약한 단원에 문항 더 많이</label>
@@ -240,7 +240,8 @@
         <div class="paper-head print-only">
           <div class="paper-top"><img src="img/logo.png" alt="엔픽영어"><span>고등 영어 · 문법 서술형</span></div>
           <h1 class="paper-title" id="paperTitle"></h1>
-          <table class="paper-info"><tr><th>반</th><td></td><th>번호</th><td></td><th>이름</th><td class="wide"></td><th>점수</th><td class="score">/ <span id="paperTotal"></span>점</td></tr></table>
+          <table class="paper-info"><tr><th>반</th><td></td><th>번호</th><td></td><th>이름</th><td class="wide"></td><th>점수</th><td class="score">/ <span id="paperTotal"></span>점</td></tr>
+            <tr><th>출제일</th><td id="paperDate"></td><th>문항</th><td id="paperCount"></td><th>담임 확인</th><td class="sign"></td><th>학부모 확인</th><td class="sign"></td></tr></table>
         </div>
         <div class="sheet-head">
           <input id="sheetTitle" value="문법 서술형 평가" aria-label="시험지 제목">
@@ -337,6 +338,7 @@
     <div class="page-head"><div><h1>학생 관리</h1>
       <p class="muted" id="stuNote">아이디는 enpeak001부터 차례로 붙고, 처음 비밀번호는 모두 1111입니다.</p></div>
       <div class="actions"><select id="stuClass" aria-label="분반"></select><button type="button" class="btn line sm" id="dlGrades">성적 엑셀로 내려받기</button></div></div>
+    <section id="anaSheet" class="ana-wrap" hidden aria-label="개인 학습 분석표"></section>
     <div class="assign">
       <div class="card"><h2>학생 목록 <span class="muted" id="stuCount"></span></h2>
         <div class="scroll"><table id="stuTable" class="tbl stack"></table></div></div>
@@ -466,6 +468,7 @@
 <script src="js/backend.js"></script>
 <script src="js/curriculum.js"></script>
 <script src="js/autotest.js"></script>
+<script src="js/analysis.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

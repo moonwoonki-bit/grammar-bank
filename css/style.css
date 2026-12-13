@@ -603,6 +603,8 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
   .hw-bar>div:first-child .muted{display:none}
   .hw-meta .btn{min-height:32px;padding:0 10px;font-size:13px}
 }
+/* 문항 코드 (ISL식 Q-번호: 오답·문의 때 문항을 바로 찾기) */
+.sheet-list .q-code{float:right;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums;margin-left:8px}
 /* ===== 시험지 인쇄: A4 2단 양식 ===== */
 .print-only{display:none}
 @media print{
@@ -619,6 +621,8 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
   .paper-info th,.paper-info td{border:1pt solid #000;padding:1.6mm 2mm;height:7mm}
   .paper-info th{background:#eee;width:11mm;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .paper-info td{width:14mm}.paper-info td.wide{width:34mm}.paper-info td.score{width:26mm;text-align:right}
+  .paper-info th{white-space:nowrap}.paper-info td.sign{width:26mm}
+  #view-assign .sheet-list .q-code{float:right;font-size:7.5pt;color:#555;font-weight:400;margin-left:2mm}
   #view-assign .sheet-list{columns:2;column-gap:9mm;column-rule:.8pt solid #000;padding-left:0;display:block;counter-reset:pq;font-size:9.6pt;line-height:1.5}
   #view-assign .sheet-list>li{list-style:none;break-inside:avoid;margin:0 0 6mm;counter-increment:pq;position:relative;padding-left:6mm}
   #view-assign .sheet-list>li::before{content:counter(pq) ".";position:absolute;left:0;top:0;font-weight:900}
@@ -990,3 +994,96 @@ body.hw-on #view-bank .st-side{display:none!important}
 .pass-y{color:var(--ok)}.pass-n{color:var(--bad);font-weight:600}
 .cls-tree .ct-sec{font-size:12px;font-weight:700;color:var(--mut);padding:12px 10px 4px;letter-spacing:.04em;border-top:1px solid var(--line);margin-top:8px}
 @media(max-width:860px){.cls-tree .ct-sec{display:none}}
+/* 출제: 단원 트리 (대단원 → 문법 항목) */
+.unit-tree{display:grid;gap:0}
+.unit-row{display:grid;grid-template-columns:170px minmax(0,1fr);gap:4px 16px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.unit-row:first-child{border-top:0}
+.unit-head{font-weight:700;min-height:36px}
+.unit-row .boxes{gap:2px 16px}
+@media(max-width:700px){.unit-row{grid-template-columns:minmax(0,1fr)}.unit-row .boxes{padding-left:26px}}
+/* ===== 학부모용 개인 학습 분석표 (화면 + A4 인쇄) ===== */
+#view-students.ana-open>*:not(#anaSheet){display:none}
+.ana-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.ana-tools #anaPrint{margin-left:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{font:inherit;font-size:14px;font-weight:600;border:0;background:none;color:var(--mut);padding:8px 14px;cursor:pointer;min-height:36px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--brand);color:#fff}
+.ana{max-width:860px;margin:0 auto;padding:36px 40px}
+.ana-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:3px solid var(--brand);padding-bottom:14px}
+.ana-logo{height:30px;width:auto;display:block;margin-bottom:10px}
+.ana-head h1{font-size:28px;margin:0;letter-spacing:-.02em}
+.ana-head p{margin:2px 0 0;color:var(--mut);font-size:14px}
+.ana-sign{border-collapse:collapse;font-size:12px;text-align:center}
+.ana-sign th,.ana-sign td{border:1px solid var(--line);padding:4px 10px}
+.ana-sign th{background:var(--bg);font-weight:600}
+.ana-sign td{height:46px;width:58px}
+.ana-sign th[rowspan]{width:22px;padding:4px;writing-mode:vertical-rl;letter-spacing:.3em}
+.ana-info{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}
+.ana-info th,.ana-info td{border:1px solid var(--line);padding:8px 12px;text-align:left}
+.ana-info th{background:var(--navy);color:#fff;font-weight:600;width:80px}
+.ana-kpi{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:8px}
+.ana-kpi div{padding:12px 14px}.ana-kpi div+div{border-left:1px solid var(--line)}
+.ana-kpi span{display:block;font-size:12px;color:var(--mut);font-weight:600}
+.ana-kpi b{font-size:26px;font-variant-numeric:tabular-nums;color:var(--brand)}
+.ana-kpi small{font-size:13px;color:var(--mut);font-weight:600}
+.ana-h{display:flex;align-items:center;gap:10px;font-size:18px;margin:28px 0 10px}
+.ana-h span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px}
+.ana-tbl{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ana-tbl th{background:var(--bg);font-weight:600;font-size:13px;color:var(--mut);border-top:2px solid var(--ink)}
+.ana-tbl th,.ana-tbl td{padding:8px;border-bottom:1px solid var(--line);text-align:center}
+.ana-tbl .l{text-align:left}
+.ana-tbl td.w{display:flex;align-items:center;gap:8px;min-width:180px}
+.ana-tbl td.w em{font-style:normal;font-weight:700;width:40px;text-align:right}
+.ana-tbl tr.rt td{color:var(--mut)}
+.ana-bar{position:relative;flex:1;height:10px;background:light-dark(#eceff5,#252b3e);border-radius:5px}
+.ana-bar i{position:absolute;inset:0 auto 0 0;background:var(--brand);border-radius:5px}
+.ana-bar.strong i{background:#1f8a9b}.ana-bar.weak i{background:#f08c1a}
+.ana-bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);margin-left:-1px}
+.ana-tbl b.st,.ana-tbl b.wk{font-size:11px;padding:1px 6px;border-radius:4px;color:#fff}
+.ana-tbl b.st{background:#1f8a9b}.ana-tbl b.wk{background:#f08c1a}
+.ana-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--mut);margin-bottom:6px}
+.ana-legend span{white-space:nowrap}
+.ana-legend span::before{content:"";display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:5px;background:var(--brand)}
+.ana-legend .strong::before{background:#1f8a9b}.ana-legend .weak::before{background:#f08c1a}
+.ana-legend .cls::before{width:2px;height:12px;background:var(--ink);vertical-align:-2px}
+.ana-note{font-size:12px;color:var(--mut);margin:6px 0 0}
+.ana-comment{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.ana-comment p{margin:0 0 8px;line-height:1.7}
+.ana-lines{height:84px;background:repeating-linear-gradient(transparent 0 27px,var(--line) 27px 28px)}
+.ana-foot{margin-top:22px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--mut);text-align:right}
+.ana-loading{padding:40px;text-align:center}
+@media(max-width:700px){
+  .ana{padding:20px 16px}.ana-head{flex-direction:column}
+  .ana-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.ana-kpi div{border-top:1px solid var(--line)}.ana-kpi div+div{border-left:0}
+  .ana-tbl{font-size:13px}.ana-tbl td.w{min-width:100px}.ana-tbl .lvc{display:none}
+  .ana-tbl th,.ana-tbl td{padding:7px 4px}
+  .ana-info,.ana-info tbody,.ana-info tr{display:block}.ana-info tr{display:grid;grid-template-columns:64px minmax(0,1fr)}
+  .ana-info th,.ana-info td{display:block;width:auto}.ana-info td[colspan]{grid-column:auto}
+  .ana-sign{align-self:flex-end}
+}
+.ana-scroll{overflow-x:auto}
+@media print{
+  body.print-ana>*:not(main),body.print-ana main>*:not(#view-students),body.print-ana #view-students>*:not(#anaSheet){display:none!important}
+  body.print-ana{background:#fff}
+  @page{size:A4;margin:12mm}
+  .ana{box-shadow:none;border:0;padding:0;max-width:none;color:#000}
+  .ana *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ana-tbl tr,.ana-h{break-inside:avoid}.ana-h{break-after:avoid}
+  .ana-tbl td.w{min-width:130px}.ana-tbl{font-size:12.5px}
+}
+/* 오답 클리닉 3차부터: 경고 + 개념 복습 */
+.rt-warn{margin:0 0 18px;padding:18px;border-radius:14px;background:var(--warn-soft);border:1px solid light-dark(#f5d48a,#5c4716)}
+.rt-warn-head b{font-size:17px;color:light-dark(#8a4b00,#ffc34d)}
+.rt-warn-head p{margin:6px 0 0;font-size:14.5px;line-height:1.6}
+.rt-warn-line{margin:4px 0 0;font-size:13.5px;font-weight:700;color:light-dark(#8a4b00,#ffc34d)}
+.concepts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:14px}
+.concept{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+.concept.done{opacity:.75}
+.concept h3{margin:0;font-size:16px}
+.concept ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14.5px;line-height:1.55}
+.c-ex{background:var(--brand-soft);border-radius:8px;padding:8px 12px}
+.c-ex p{margin:2px 0;font-size:14px;font-weight:600}
+.c-trap{margin:0;font-size:13.5px;color:var(--bad)}
+.c-trap b{font-size:12px;background:var(--bad);color:#fff;border-radius:4px;padding:1px 6px;margin-right:4px}
+.concept .btn{justify-self:start}
