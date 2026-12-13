@@ -360,7 +360,7 @@ const nextMonday = () => { const d = new Date(); d.setDate(d.getDate() + ((8 - d
 function courseOpts() {
   const vals = name => [...document.querySelectorAll(`#courseForm input[name=${name}]:checked`)].map(x => x.value);
   return { start: $('#cStart').value, weeks: Number($('#cWeeks').value), per: Number($('#cPer').value),
-    days: vals('cday').map(Number), levels: vals('clv').map(Number), types: vals('ctype'), topics: topicPick.slice() };
+    days: vals('cday').map(Number), levels: vals('clv').map(Number), types: vals('ctype'), topics: topicPick.slice(), order: topicOrder.slice() };
 }
 let topicPick = [];
 function renderCourses() {
@@ -375,7 +375,8 @@ function renderCourses() {
   const cls = classList();
   const keep = new Set([...document.querySelectorAll('#cClasses input:checked')].map(x => x.value));
   $('#cClasses').innerHTML = cls.length ? cls.map(c => `<label class="check box-opt"><input type="checkbox" name="ccls" value="${esc(c)}"${keep.has(c) ? ' checked' : ''}> ${esc(c)}</label>`).join('') : '<p class="muted">학생 관리에서 분반이 있는 학생을 먼저 추가하세요.</p>';
-  const topics = [...new Set(all().map(q => q.topic))];
+  const have = new Set(all().map(q => q.topic));
+  const topics = [...topicOrder.filter(t => have.has(t)), ...[...have].filter(t => !topicOrder.includes(t))];
   $('#cTopics').innerHTML = topics.map(t => { const i = topicPick.indexOf(t); return `<label class="check box-opt"><input type="checkbox" name="ctopic" value="${esc(t)}"${i >= 0 ? ' checked' : ''}> ${i >= 0 ? `<b>${i + 1}</b> ` : ''}${esc(t)}</label>`; }).join('');
   coursePreview();
   renderCourseList();
@@ -494,6 +495,8 @@ function renderGrowth() {
 
 /* 공지 · 시험 일정 (공지는 data/notices.json) */
 let notices = null, boardTab = 'notice', noticeEditing = false;
+let topicOrder = [];   // data/taxonomy.json 단원 순서
+fetch('data/taxonomy.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t?.units) topicOrder = t.units.flatMap(u => u.topics.map(x => x.name)); }).catch(() => {});
 async function loadNotices() {
   try { const r = await fetch('data/notices.json', { cache: 'no-cache' }); notices = r.ok ? await r.json() : []; }
   catch { notices = []; }

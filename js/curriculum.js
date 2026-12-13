@@ -44,7 +44,8 @@
     const ds = dates(o.start, o.days, o.weeks);
     const src = filterPool(pool, o);
     const r = rng(seed);
-    const topicOrder = o.topics && o.topics.length ? o.topics : [...new Set(src.map(q => q.topic))];
+    // 진도 순서: 직접 고른 항목 순서 > 분류표 단원 순서 > 문제은행 순서
+    const topicOrder = o.topics && o.topics.length ? o.topics : [...(o.order || []), ...new Set(src.map(q => q.topic))];
     const rank = q => { const i = topicOrder.indexOf(q.topic); return i < 0 ? 999 : i; };
     // 1바퀴째: 쉬운 것부터, 같은 난이도 안에서는 문법 항목 순서 + 약간 섞기
     const byLevel = lv => shuffle(src.filter(q => Number(q.level) === lv), r).sort((a, b) => rank(a) - rank(b));
