@@ -10,7 +10,7 @@ const bundle = () => ({
   passages: [{ id: 'A', source: { kind: 'mock', year: 2025, grade: 2, month: 9, number: 22 }, text: TEXT, card: { topic: '인출 연습의 효과' } }],
   questions: [
     { passage: 'A', type: '요지', level: 2, prompt: '다음 글의 요지로 가장 적절한 것은?', choices: ['다시 읽기가 가장 좋다.', '떠올리려 애쓰는 것이 기억을 강화한다.', '공부 시간을 늘려야 한다.', '교과서는 요약해야 한다.', '친구와 공부해야 한다.'], answer: 2, evidence: 'trying to recall the material without looking is far more effective', explanation: '보지 않고 떠올리는 연습이 더 효과적이라는 내용이다.' },
-    { passage: 'A', type: '요약문 빈칸 영작', level: 3, prompt: '요약문의 빈칸에 들어갈 말을 쓰시오.', fields: [{ label: '(A)', answers: ['recall'] }], explanation: '떠올리기(recall)가 핵심.' }
+    { passage: 'A', type: '요약문 빈칸 영작', level: 4, prompt: '요약문의 빈칸에 들어갈 말을 쓰시오.', fields: [{ label: '(A)', answers: ['recall'] }], explanation: '떠올리기(recall)가 핵심.' }
   ]
 });
 
@@ -45,7 +45,7 @@ test('prepare: 잘못된 문항은 이유와 함께 막음', () => {
   b.questions.push({ passage: 'Z', type: '감상', level: 1, prompt: 'x', explanation: 'x' });
   const r = R.prepare(b);
   const all = r.errors.join('\n');
-  assert.match(all, /선택지\(choices\) 5개/); assert.match(all, /answer는 정답 번호/); assert.match(all, /evidence/);
+  assert.match(all, /선택지\(choices\) 5개/); assert.match(all, /answer는 정답 번호/); assert.doesNotMatch(all, /evidence/);   // 근거 문장은 있으면 보여 주고, 없어도 됨
   assert.match(all, /조건을 못 지킴/); assert.match(all, /알 수 없는 유형/);
 });
 
@@ -75,4 +75,36 @@ test('makePack: 시험에 든 지문과 그 지문의 문항 전체(확인 문�
 test('sourceLabel', () => {
   assert.equal(R.sourceLabel({ kind: 'mock', year: 2025, grade: 2, month: 9, number: 22 }), '2025 고2 9월 모의고사 22번');
   assert.equal(R.sourceLabel({ kind: 'ebs', year: 2026, lesson: 3, number: 2 }), '2026 수능특강 3강 2번');
+});
+
+// 교재 문항 한 파일(Duet 형식): 독해는 지문+문항으로, 문법은 지문 없는 회원 전용 문법 문항으로
+const duet = () => [
+  { kind: 'reading', qtype: 'order', level: 4, source: '수특B 03강 02번', pid: 'L03-02', prompt: '순서로 가장 적절한 것은?', intro: TEXT, parts: { A: 'Alpha part.', B: 'Beta part.', C: 'Gamma part.' }, choices: ['(A)-(C)-(B)', '(B)-(A)-(C)', '(B)-(C)-(A)', '(C)-(A)-(B)', '(C)-(B)-(A)'], answer: 4, explanation: '해설', no: 'R001' },
+  { kind: 'reading', qtype: 'main-idea', level: 5, source: '수특B 03강 02번', pid: 'L03-02', prompt: '요지로 가장 적절한 것은?', passage: TEXT.replace('However', 'It’s true; however'), choices: ['a', 'b', 'c', 'd', 'e'], answer: 1, explanation: '해설', note: '교재 표기 고침' },
+  { source: '수특B 03강 02번', pid: 'L03-02', type: 'blank', topic: '수동태', level: 4, prompt: '괄호 안의 말을 알맞은 형태로 쓰시오.', sentence: 'The bridge ______ (build) in 1990.', fields: [{ label: '빈칸', answers: ['was built'] }], explanation: '과거 수동태', no: 'G001' }
+];
+test('fromList: Duet 형식을 지문·문항으로 바꾸고 source·pid·note는 그대로 둠', () => {
+  const r = R.prepare(duet(), {}, ['수동태']);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.passages.length, 2);
+  assert.deepEqual(r.passages[0].source, { kind: 'ebs', lesson: 3, number: 2, book: 'B', label: '수특B 03강 02번' });
+  const [o, m, g] = r.questions;
+  assert.equal(o.type, '글의 순서'); assert.match(o.display, /^\(A\) Alpha part\.\n\n\(B\)/);
+  assert.equal(m.type, '요지'); assert.equal(m.note, '교재 표기 고침'); assert.equal(m.pid, 'L03-02');
+  assert.ok(r.passages[1].text.includes('It’s true'));
+  assert.equal(o.points, 3);   // 객관식 2 + 난이도 4 이상 1
+  assert.equal(g.kind, 'grammar'); assert.equal(g.passage, undefined); assert.equal(g.points, 3);
+  const item = R.toItem(g);
+  assert.equal(item.kind, 'grammar'); assert.equal(item.topic, '수동태');
+  assert.equal(G.gradeQuestion(item, ['was built']).status, 'correct');
+});
+test('교재 문법 문항: 분류표 밖 항목·틀린 모범답안은 막음, 시험 묶음에는 든 것만', () => {
+  const b = duet(); b[2].topic = 'the 비교급'; b.push({ ...duet()[2], sentence: 'x ______ (go)', fields: [{ answers: ['went'], checks: [{ type: 'includes', value: 'goes' }] }] });
+  const errs = R.prepare(b, {}, ['수동태']).errors.join('\n');
+  assert.match(errs, /"the 비교급"이\(가\) 분류표에 없음/); assert.match(errs, /모범답안/);
+  const bank = R.prepare(duet(), {}, ['수동태']);
+  bank.questions.push({ ...bank.questions[2], id: 'r099' });
+  const pack = R.makePack(['r003'], bank);
+  assert.deepEqual(pack.questions.map(q => q.id), ['r003']);
+  assert.deepEqual(pack.passages, []);
 });

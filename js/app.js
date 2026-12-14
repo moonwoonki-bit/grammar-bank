@@ -127,7 +127,8 @@ let exam = null;                          // 응시 중인 시험 { test, answer
 let resRows = [], newAccounts = [];
 
 const isTeacher = () => user?.role === 'teacher';
-const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id))];
+// 교재 문법 서술형(회원 전용, 독해 은행에 kind:'grammar'로 저장)은 선생님 화면의 문제 찾기·자동 출제에도 나옴
+const all = () => [...base, ...custom.filter(c => !base.some(b => b.id === c.id)), ...(isTeacher() ? memberG : [])];
 const byId = id => rItems.get(id) || all().find(q => q.id === id);
 const testById = id => tests.find(t => t.id === id);
 // 대상인지: 학년 분반(class) 또는 반 그룹(groups: 문법·수특·기출 등 여러 반) 중 하나라도 들어 있으면
@@ -147,11 +148,13 @@ const uidOf = u => u.uid || u.id;
 /* ---------- 독해: 지문·문항은 회원 전용 서버 칸에서만 받음 (선생님은 은행 전체, 학생은 배정된 시험 묶음) ---------- */
 let rbank = { passages: [], questions: [] }, rbankErr = '';
 const rItems = new Map(), rPassages = new Map(), packTried = new Set();
+let memberG = [];
 function addReading(passages, questions) {
   arr(passages).forEach(p => p && p.id && rPassages.set(p.id, p));
   arr(questions).forEach(q => q && q.id && rItems.set(q.id, Reading.toItem(q)));
+  memberG = [...rItems.values()].filter(q => q.kind === 'grammar');
 }
-function clearReading() { rItems.clear(); rPassages.clear(); packTried.clear(); rbank = { passages: [], questions: [] }; rbankErr = ''; }
+function clearReading() { rItems.clear(); rPassages.clear(); packTried.clear(); memberG = []; rbank = { passages: [], questions: [] }; rbankErr = ''; }
 const isR = id => /^r\d+$/.test(String(id));
 const passageOf = q => (q && q.passage ? rPassages.get(q.passage) : null);
 const typeName = q => TYPES[q.type] || q.rtype || q.type;
@@ -216,7 +219,7 @@ const statusMark = id => { const a = attempts[id]; return a && STATUS[a.status] 
 function itemHTML(q, opts = {}) {
   const inCart = cart.includes(q.id);
   return `<li class="item${q.id === currentId && !opts.noSel ? ' on' : ''}" data-id="${esc(q.id)}" tabindex="0">
-    <div class="tags"><span class="tag t">${esc(typeName(q))}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${statusMark(q.id)}</div>
+    <div class="tags"><span class="tag t">${esc(typeName(q))}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${q.kind === 'grammar' && typeof q.source === 'string' ? `<span class="tag">${esc(q.source)}</span>` : ''}${statusMark(q.id)}</div>
     <div class="side">${opts.side ?? `<button type="button" class="btn line cart" data-id="${esc(q.id)}" aria-pressed="${inCart}">${inCart ? '담김' : '담기'}</button>`}</div>
     <div class="txt">${esc(plain(q.sentence || q.korean || q.prompt).split('\n')[0])}</div>
   </li>`;
@@ -1303,10 +1306,13 @@ function renderReadingBank() {
   box.hidden = !isTeacher() || !Backend.listReading;
   if (box.hidden) return;
   const ts = $('#rType'), cur = ts.value;
-  const used = new Set(rbank.questions.map(q => q.type));
+  const used = new Set(rbank.questions.filter(q => !Reading.isGrammar(q)).map(q => q.type));
   ts.innerHTML = '<option value="">유형 전체</option>' + Reading.TYPES.filter(t => used.has(t.name)).map(t => `<option>${esc(t.name)}</option>`).join('');
   ts.value = used.has(cur) ? cur : '';
-  $('#rCount').textContent = `지문 ${rbank.passages.length}개 · 문항 ${rbank.questions.length}개`;
+  const gN = rbank.questions.filter(Reading.isGrammar).length;
+  // 분류표 밖 문법 항목: 교재 문법 문항의 topic, 독해 문항의 grammar 태그
+  const stray = topicOrder.length ? [...new Set(rbank.questions.flatMap(q => Reading.isGrammar(q) ? [q.topic] : arr(q.grammar)).filter(x => x && !topicOrder.includes(x)))] : [];
+  $('#rCount').textContent = `지문 ${rbank.passages.length}개 · 독해 문항 ${rbank.questions.length - gN}개${gN ? ` · 교재 문법 서술형 ${gN}개` : ''}${stray.length ? ` · 분류표에 없는 문법 항목: ${stray.join(', ')}` : ''}`;
   if (rbankErr) { $('#rList').innerHTML = `<li class="empty fail">${esc(rbankErr)} ${rulesOld ? '— 위 안내대로 서버 규칙을 새로 게시해 주세요.' : ''}</li>`; $('#rPager').innerHTML = ''; return; }
   const kw = $('#rSearch').value.trim().toLowerCase(), type = ts.value;
   const qsOf = p => [...rItems.values()].filter(q => q.passage === p.id && (!type || q.type === type));
@@ -1361,7 +1367,7 @@ $('#rFile').addEventListener('change', async e => {
   try { bundle = JSON.parse((await f.text()).replace(/^﻿/, '').replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); }
   catch (err) { $('#rCheck').innerHTML = `<p class="fail">JSON 형식이 아닙니다: ${esc(err.message)}</p>`; return; }
   const r = Reading.prepare(bundle, rbank, topicOrder.length ? topicOrder : null);
-  const by = {}; r.questions.forEach(q => { by[q.type] = (by[q.type] || 0) + 1; });
+  const by = {}; r.questions.forEach(q => { const k = Reading.isGrammar(q) ? `문법 ${TYPES[q.type] || q.type}` : q.type; by[k] = (by[k] || 0) + 1; });
   const li = (list, cls) => `<ul class="${cls}">${list.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${list.length > 40 ? `<li>…외 ${list.length - 40}개</li>` : ''}</ul>`;
   $('#rCheck').innerHTML = r.errors.length
     ? `<p class="fail"><b>오류 ${r.errors.length}개</b> — 고친 뒤 다시 골라 주세요. 아무것도 올라가지 않았습니다.</p>${li(r.errors, 'fail')}`
@@ -1378,7 +1384,8 @@ $('#rUpload').addEventListener('click', e => {
     rbank.passages.push(...r.passages); rbank.questions.push(...r.questions); addReading(r.passages, r.questions);
     rPrepared = null; $('#rUpload').hidden = true; $('#rFile').value = '';
     $('#rCheck').innerHTML = `<p class="pass">지문 ${r.passages.length}개 · 문항 ${r.questions.length}개를 올렸습니다 (${r.questions[0]?.id || ''}${r.questions.length > 1 ? `~${r.questions[r.questions.length - 1].id}` : ''}).</p>`;
-    renderReadingBank();
+    renderReadingBank(); renderList(); renderAuto();
+    if (r.questions.some(Reading.isGrammar)) $('#rCheck').insertAdjacentHTML('beforeend', '<p class="muted">교재 문법 서술형은 문제 찾기와 자동 출제(선생님 화면)에 나옵니다.</p>');
   });
 });
 

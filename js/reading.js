@@ -22,21 +22,28 @@
   const s = v => (typeof v === 'string' ? v.trim() : '');
   const num = id => { const m = /^[pr](\d+)$/.exec(id || ''); return m ? +m[1] : 0; };
   const pad = (p, n) => p + String(n).padStart(3, '0');
-  const key = q => [q.passage, q.type, s(q.prompt), s(q.display), JSON.stringify(q.choices || null)].join('|');
+  const key = q => [q.passage, q.type, s(q.prompt), s(q.display), JSON.stringify(q.choices || null), s(q.sentence), s(q.korean), JSON.stringify((q.fields || []).map(f => f.answers))].join('|');
+  // 교재 문법 서술형(회원 전용): 문법 은행과 같은 유형·배점, 지문 없이 문항만
+  const GTYPES = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4 };
+  const isGrammar = q => q && q.kind === 'grammar';
+  const LV = [1, 2, 3, 4, 5];
   const flat = t => s(t).replace(/\s+/g, ' ');
 
   // 문항 → 화면·채점용 공통 모양 (문법 문항과 같은 칸: type·topic·fields·points)
   function toItem(q) {
+    if (isGrammar(q)) return { ...q, level: LV.includes(+q.level) ? +q.level : 3, points: +q.points > 0 ? +q.points : defaultPoints(q) };
     const t = TYPE[q.type] || { format: 'choice' };
-    const item = { ...q, kind: 'reading', rtype: q.type, topic: q.type, level: [1, 2, 3].includes(+q.level) ? +q.level : 2 };
+    const item = { ...q, kind: 'reading', rtype: q.type, topic: q.type, level: LV.includes(+q.level) ? +q.level : 2 };
     if (t.format === 'choice') { item.format = 'choice'; item.fields = [{ label: '답', answers: [String(q.answer)] }]; }
     if (t.format === 'manual') item.manual = true;
     item.points = +q.points > 0 ? +q.points : defaultPoints(q);
     return item;
   }
+  // 난이도 4(고3) 이상 +1점: 문법 은행과 같은 규칙
   function defaultPoints(q) {
+    if (isGrammar(q)) return (GTYPES[q.type] || 2) + (+q.level >= 4 ? 1 : 0);
     const f = (TYPE[q.type] || {}).format;
-    return (f === 'choice' ? 2 : f === 'manual' ? 3 : 4) + (+q.level === 3 ? 1 : 0);
+    return (f === 'choice' ? 2 : f === 'manual' ? 3 : 4) + (+q.level >= 4 ? 1 : 0);
   }
 
   function checkPassage(p) {
@@ -50,20 +57,34 @@
     return '';
   }
 
+  function checkGrammar(q, topics) {
+    const errs = [];
+    if (!GTYPES[q.type]) errs.push(`알 수 없는 문법 유형(type): ${q.type} — ${Object.keys(GTYPES).join(', ')} 중 하나`);
+    if (!s(q.topic)) errs.push('topic(문법 항목) 없음');
+    else if (topics && !topics.includes(q.topic)) errs.push(`문법 항목 "${q.topic}"이(가) 분류표에 없음`);
+    if (!LV.includes(+q.level)) errs.push('level은 1~5');
+    if (!s(q.prompt)) errs.push('prompt(발문) 없음');
+    if (!Array.isArray(q.fields) || !q.fields.length || q.fields.some(f => !Array.isArray(f.answers) || !f.answers.length || f.answers.some(a => !s(a)))) errs.push('fields 정답(answers) 없음');
+    else if (G.gradeQuestion(q, q.fields.map(f => f.answers[0])).status !== 'correct') errs.push('모범답안이 자기 채점 조건에서 정답이 아님');
+    if (q.type === 'arrange' && !Array.isArray(q.words)) errs.push('배열 문항에 words 없음');
+    for (const k of ['prompt', 'sentence', 'korean', 'explanation']) if (q[k] != null && String(q[k]).length > LIMIT.field) errs.push(`${k}가 너무 김`);
+    return errs;
+  }
+
   function checkQuestion(q) {
     if (!q || typeof q !== 'object') return ['객체가 아님'];
+    if (isGrammar(q)) return checkGrammar(q);
     const errs = [], t = TYPE[q.type];
     if (!t) return [`알 수 없는 유형(type): ${q.type} — ${TYPES.map(x => x.name).join(', ')} 중 하나`];
     if (!s(q.passage)) errs.push('passage(지문 id) 없음');
     if (!s(q.prompt)) errs.push('prompt(발문) 없음');
-    if (![1, 2, 3].includes(+q.level)) errs.push('level은 1~3');
+    if (!LV.includes(+q.level)) errs.push('level은 1~5');
     if (!s(q.explanation)) errs.push('explanation(해설) 없음');
     for (const k of ['prompt', 'display', 'explanation', 'evidence']) if (q[k] != null && String(q[k]).length > LIMIT.field * (k === 'display' ? 3 : 1)) errs.push(`${k}가 너무 김`);
     if (t.format === 'choice') {
       if (!Array.isArray(q.choices) || q.choices.length !== 5 || q.choices.some(c => !s(c))) errs.push('선택지(choices) 5개가 필요');
       else if (new Set(q.choices.map(flat)).size !== 5) errs.push('같은 선택지가 있음');
       if (![1, 2, 3, 4, 5].includes(q.answer)) errs.push('answer는 정답 번호 1~5 (숫자)');
-      if (!s(q.evidence)) errs.push('evidence(근거 문장) 없음');
     } else {
       if (!Array.isArray(q.fields) || !q.fields.length) errs.push('서술형은 fields(정답 칸)가 필요');
       else q.fields.forEach((f, i) => {
@@ -91,6 +112,7 @@
     const byText = new Map(have.passages.map(p => [flat(p.text), p.id]));
     const map = new Map(), passages = [], questions = [];
     const seen = new Set(have.questions.map(key));
+    if (Array.isArray(bundle)) bundle = fromList(bundle);
     if (!bundle || typeof bundle !== 'object') return { errors: ['JSON 최상위는 { "passages": [...], "questions": [...] } 모양이어야 합니다.'], warnings, passages, questions };
 
     arr(bundle.passages).forEach((p, i) => {
@@ -107,13 +129,14 @@
 
     arr(bundle.questions).forEach((q, i) => {
       const tag = `문항 ${i + 1}${q?.passage ? `(지문 ${q.passage})` : ''}`;
-      const errs = checkQuestion(q);
-      const pid = q && (map.get(q.passage) || (known.has(q.passage) ? q.passage : null));
-      if (q && s(q.passage) && !pid) errs.push(`지문 "${q.passage}"이(가) passages에 없음`);
+      const g = isGrammar(q);
+      const errs = g ? checkGrammar(q, grammarTopics) : checkQuestion(q);
+      const pid = q && !g ? (map.get(q.passage) || (known.has(q.passage) ? q.passage : null)) : null;
+      if (q && !g && s(q.passage) && !pid) errs.push(`지문 "${q.passage}"이(가) passages에 없음`);
       if (errs.length) { errors.push(...errs.map(e => `${tag}: ${e}`)); return; }
       if (grammarTopics && q.grammar) q.grammar.filter(g => !grammarTopics.includes(g)).forEach(g => warnings.push(`${tag}: 문법 태그 "${g}"는 34개 문법 항목에 없음`));
       const { id: _drop, ...rest } = q;
-      const out = { ...rest, passage: pid, level: +q.level };
+      const out = g ? { ...rest, level: +q.level } : { ...rest, passage: pid, level: +q.level };
       if (seen.has(key(out))) { warnings.push(`${tag}: 이미 있는 문항과 같아 건너뜁니다.`); return; }
       seen.add(key(out));
       out.id = pad('r', ++rn);
@@ -122,7 +145,7 @@
     });
 
     // 정답 번호 쏠림: 5지선다가 10문항 이상이면 한 번호가 35%를 넘지 않게
-    const ans = questions.filter(q => TYPE[q.type].format === 'choice').map(q => q.answer);
+    const ans = questions.filter(q => !isGrammar(q) && TYPE[q.type].format === 'choice').map(q => q.answer);
     if (ans.length >= 10) {
       const cnt = [1, 2, 3, 4, 5].map(n => ans.filter(a => a === n).length);
       const max = Math.max(...cnt);
@@ -137,11 +160,34 @@
   /* 시험별 묶음: 시험에 들어간 지문 + 그 지문의 모든 문항(확인 문제용) */
   function makePack(questionIds, bank) {
     const qs = arr(bank.questions), want = new Set(questionIds);
-    const pids = [...new Set(qs.filter(q => want.has(q.id)).map(q => q.passage))];
+    const pids = [...new Set(qs.filter(q => want.has(q.id) && q.passage).map(q => q.passage))];
     return {
       passages: arr(bank.passages).filter(p => pids.includes(p.id)),
-      questions: qs.filter(q => pids.includes(q.passage))
+      questions: qs.filter(q => (q.passage && pids.includes(q.passage)) || (!q.passage && want.has(q.id)))   // 지문 없는 교재 문법 문항은 시험에 든 것만
     };
+  }
+
+  /* 문항 목록 한 파일(Duet 형식) → { passages, questions }
+   * 독해: { kind:'reading', qtype, level, source:'수특B 03강 02번', pid, prompt, passage | intro+parts, given, summary, choices, answer, explanation }
+   * 문법: 문법 은행과 같은 모양 + source·pid → kind:'grammar' (지문 없이 문항만) */
+  const QTYPE = { 'main-idea': '요지', claim: '주장', topic: '주제', title: '제목', implication: '밑줄 친 말의 뜻', blank: '빈칸 채우기', order: '글의 순서', insert: '문장 넣기', summary: '요약문 완성', irrelevant: '흐름에 맞지 않는 문장', vocab: '어휘', grammar: '어법', purpose: '글의 목적', mood: '심경 변화', detail: '내용 일치' };
+  function srcOf(label) {
+    const m = /^(수특|수능특강)\s*(영어)?\s*([A-Z가-힣]*)\s*0*(\d+)강\s*0*(\d+)번/.exec(s(label));
+    return m ? { kind: 'ebs', lesson: +m[4], number: +m[5], book: m[3] || '', label: s(label) } : (s(label) ? { label: s(label) } : {});
+  }
+  function fromList(list) {
+    const passages = [], questions = [];
+    list.forEach((x, i) => {
+      if (!x || typeof x !== 'object') { questions.push(x); return; }
+      const { kind, qtype, passage, intro, parts, given, summary, no, ...rest } = x;
+      if (kind !== 'reading') { questions.push({ ...rest, kind: 'grammar', ...(no ? { no } : {}) }); return; }
+      const id = `L${i + 1}`;
+      passages.push({ id, source: srcOf(x.source), text: s(passage) || s(intro) });
+      const part = parts && typeof parts === 'object' ? Object.entries(parts).map(([k, v]) => `(${k}) ${s(v)}`).join('\n\n') : '';
+      const display = [s(given), part, s(summary)].filter(Boolean).join('\n\n');
+      questions.push({ ...rest, type: QTYPE[qtype] || qtype, passage: id, ...(display ? { display } : {}), ...(no ? { no } : {}) });
+    });
+    return { passages, questions };
   }
 
   // 출처 표시: 2025 고2 9월 모의고사 31번 / 수능특강 3강 2번
@@ -162,7 +208,7 @@
     const k = x.kind === 'mock' ? (g === 3 ? '모고' : '학평') : x.kind === 'ebs' ? '수특' : x.kind === 'suneung' ? '수능' : x.kind === 'private' ? '사설' : x.kind === 'school' ? '내신' : '기타';
     return { g: g || (['수특', '수능', '모고'].includes(k) ? 3 : 0), k };
   }
-  const api = { sourceCell, TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
+  const api = { sourceCell, fromList, srcOf, isGrammar, TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Reading = api;
 })(typeof window !== 'undefined' ? window : globalThis);
