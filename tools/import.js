@@ -15,8 +15,8 @@ const P = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4 };
 let raw = fs.readFileSync(process.argv[2], 'utf8');
 const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/); if (m) raw = m[1];
 const items = JSON.parse(raw);
-// 중복 검사: 문장 전체뿐 아니라 (1)(2) 소문항 한 줄 단위로도 (빈칸·괄호·문장부호·대소문자 무시)
-const lineKeys = q => String(q.sentence || q.korean || '').split('\n').map(l => l.replace(/^\(\d+\)\s*/, '').replace(/_+|\([^)]*\)/g, ' ').replace(/[^a-z0-9가-힣 ]/gi, ' ').toLowerCase().replace(/\s+/g, ' ').trim()).filter(l => l.split(' ').length >= 4);
+// 중복 검사: 문장 전체뿐 아니라 (1)(2) 소문항 한 줄 단위로도 (tools/qlint.js와 같은 기준)
+const { lineKeys } = require('./qlint.js');
 const errs = [], seen = new Set(bank.map(q => (q.sentence || q.korean || '').trim())), seenLine = new Map();
 bank.forEach(q => lineKeys(q).forEach(k => seenLine.set(k, q.id)));
 let n = Math.max(...bank.map(q => +q.id.slice(1)));

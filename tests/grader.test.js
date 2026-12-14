@@ -106,13 +106,23 @@ test('계정: 역할과 반이 올바름', () => {
   assert.deepEqual(Auth.classes(), ['1반', '2반']);
 });
 
-test('검수 반영: 약어 마침표·can not·어법 수정 짝맞춤·정답이어도 조건 위반은 오답', () => {
+test('G-01 약어 마침표(Mr. = Mr)·can not = cannot·includes 값의 마침표', () => {
   assert.equal(G.normalize('Mr. Kim can not come.'), G.normalize('Mr Kim cannot come'));
   assert.ok(G.runCheck({ type: 'includes', value: 'Mt. Everest' }, 'They climbed Mt Everest.'));
+});
+
+test('G-02 배열 단어에 두 단어 이상 구가 있어도 usesAll 통과', () => {
   assert.ok(G.runCheck({ type: 'usesAll', value: ['in order', 'to', 'win'] }, 'in order to win'));
+});
+
+test('G-03 어법 수정 두 칸 짝맞춤: me become → to become 같은 엇갈린 답은 오답', () => {
   const ef = { type: 'error-fix', sentence: 'My parents want me become a doctor.', points: 2, fields: [{ answers: ['become', 'me become'] }, { answers: ['to become', 'me to become'] }] };
   assert.equal(G.gradeQuestion(ef, ['me become', 'to become']).status, 'wrong');
   assert.equal(G.gradeQuestion(ef, ['me become', 'me to become']).status, 'correct');
+  assert.equal(G.gradeQuestion(ef, ['become', 'to become']).status, 'correct');
+});
+
+test('G-04 정답 문장과 같아도 조건(단어 수)을 어기면 오답 (축약형은 1단어)', () => {
   const cond = { fields: [{ answers: ['If I had not been sick, I could have gone.'], checks: [{ type: 'words', min: 10, max: 10 }] }] };
   assert.equal(G.gradeQuestion(cond, ["If I hadn't been sick, I could have gone."]).status, 'wrong');
   assert.equal(G.gradeQuestion(cond, ['If I had not been sick, I could have gone.']).status, 'correct');

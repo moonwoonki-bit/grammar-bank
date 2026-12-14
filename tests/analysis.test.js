@@ -17,7 +17,7 @@ test('분석표: 시험별 난이도 3구간, 재시험은 평균에서 빼고 �
   assert.equal(d.kpi.tests, 1); assert.equal(d.kpi.retests, 1); assert.equal(d.kpi.avg, 60);
 });
 
-test('분석표: 항목별 정답률·반 평균·우수/보완 표시, 분류표 순서', () => {
+test('A-01 분석표: 보완은 3문항 이상, 반 평균은 반 전체 5문항 이상일 때만, 표본 적으면 판단 미룸', () => {
   const attempts = { a: { status: 'correct', at }, b: { status: 'correct', at }, f: { status: 'correct', at }, c: { status: 'wrong', at }, d: { status: 'wrong', at }, e: { status: 'correct', at: 1 }, _meta: {} };
   const mate = { c: { status: 'correct', at }, d: { status: 'correct', at }, e: { status: 'correct', at } };
   const d = A.build({ attempts: { ...attempts, e: { status: 'wrong', at } }, classAttempts: [attempts, mate, mate], qById, order: ['관계대명사', '수동태'], from: 500, to: 5000 });
@@ -38,7 +38,7 @@ test('분석표: 대단원으로 묶고 단원 안의 약한 항목 이름을 �
   assert.match(A.comment(d, '김엔픽'), /수동태 단원은 안정적.*관계사\(관계부사\) 단원은 정답률이 낮아/);
 });
 
-test('주간: 이번 주 시험만, 클리닉 흐름·상태(id로 묶음), 지난 시험 클리닉, 지난 4주 대비', () => {
+test('W-01~05 주간: 클리닉을 id로 묶음·같은 제목 분리·지난 시험 클리닉·독해 확인 1회로 끝·자율 시험 제외·표본 적으면 4주 대비 안 함·정답률 표기', () => {
   const D = 864e5, w = 100 * D;   // 그 주 월요일
   const ok = t => ({ status: 'correct', at: t }), no = t => ({ status: 'wrong', at: t });
   const Q2 = { ...Q, g: { topic: '수동태', level: 1 }, h: { topic: '수동태', level: 1 }, i: { topic: '수동태', level: 1 }, r: { topic: '독해', kind: 'reading' } };
@@ -60,4 +60,13 @@ test('주간: 이번 주 시험만, 클리닉 흐름·상태(id로 묶음), 지�
   assert.match(c, /시험 3회, 평균 정답률은 67%.*문법 평가에서는 첫 정답률 60%에서 오답 클리닉 2차까지.*다시 다질 예정/);
   assert.doesNotMatch(c, /0%가 나와|점입니다/);
   assert.match(A.weeklyComment(A.weekly({ results: [], attempts: {}, qById, weekStart: w }), '이엔픽'), /푼 문제가 없습니다/);
+});
+
+test('A-02 분석표: 학생 자율 시험(self-)은 시험·클리닉에서 빠지고, retest-만 클리닉', () => {
+  const d = A.build({ results: [
+    { testId: 't1', title: '시험', score: 5, max: 10, at },
+    { testId: 'self-a', title: '내 시험지', self: true, score: 0, max: 10, at },
+    { testId: 'retest-t1~a', title: '재시험 1차 · 시험', self: true, score: 2, max: 2, at }], qById, from: 0, to: 5000 });
+  assert.equal(d.kpi.tests, 1); assert.equal(d.kpi.retests, 1); assert.equal(d.tests.length, 2);
+  assert.match(A.comment(d, '김엔픽'), /평균 정답률은 50%/);
 });

@@ -259,46 +259,13 @@ function similarTo(q) {
    재시험에서 또 틀린 문제가 있으면 다 맞힐 때까지 다음 차수가 계속 만들어짐(횟수 제한 없음).
    같은 문법에 새 문제가 없으면 해설을 본 뒤 틀린 그 문제를 다시 냄.
    (기록은 drafts._retests에 함께 저장 — 서버 규칙 변경 없이) */
-const RETEST_CUT = 80, CONCEPT_ROUND = 3;   // 클리닉 3차부터: 경고 + 개념 복습을 마쳐야 재시험
-const rtLeft = rt => rt.wrong.filter(i => !rt.studied.includes(i)).length + (rt.concepts || []).filter(t => !(rt.read || []).includes(t)).length;
+const { RETEST_CUT, CONCEPT_ROUND } = Clinic;   // 80% 이하면 클리닉, 3차부터 경고 + 개념 복습
+// 남은 확인 수: 해설 안 본 틀린 문제 + 안 읽은 개념 카드 (삭제된 문항은 세지 않음 → 재시험이 영원히 잠기지 않게)
+const rtLeft = rt => Clinic.left(rt, i => { const r = results[rt.from]; return !r || !!byId(r.questionIds?.[i]); });
 const retests = () => (Array.isArray(drafts._retests) ? drafts._retests : (drafts._retests = []));
 const retestFor = resId => retests().find(r => r.from === resId);
-function makeRetest(res, prev) {
-  const round = (prev?.round || 0) + 1;
-  const ok = it => it.status === 'correct' || it.status === 'review';   // review = 조건은 다 맞음(선생님 확인), 클리닉 대상 아님
-  if (prev ? res.items.every(ok) : pct(res.score, res.max) > RETEST_CUT) return null;
-  const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [], perPassage = {};
-  res.items.forEach((it, i) => {
-    if (ok(it)) return;
-    const q = byId(res.questionIds[i]); if (!q || q.manual) return;
-    // 독해는 재시험 없음: 처음 한 번만, 틀린 지문마다 같은 지문의 다른 유형 확인 문제 최대 2개
-    if (q.kind === 'reading') {
-      if (prev) return;
-      wrong.push(i);
-      if ((perPassage[q.passage] || 0) >= 2) return;
-      // 남는 문항이 없으면(지문 문항을 시험에 다 씀) 해설을 본 뒤 틀린 문항을 한 번 더
-      const pool = [...rItems.values()].filter(x => x.passage === q.passage && !used.has(x.id) && !x.manual);
-      const rank = x => (x.type === q.type ? 1 : 0), best = Math.min(...pool.map(rank)), c = pool.filter(x => rank(x) === best);
-      const pick = c.length ? c[Math.floor(Math.random() * c.length)] : (qs.includes(q.id) ? null : q);
-      if (!pick) return;
-      qs.push(pick.id); used.add(pick.id); perPassage[q.passage] = (perPassage[q.passage] || 0) + 1;
-      return;
-    }
-    wrong.push(i);
-    const pool = all().filter(x => x.topic === q.topic && !used.has(x.id));
-    if (!pool.length) { if (!qs.includes(q.id)) qs.push(q.id); return; }
-    const rank = x => (x.type === q.type ? 0 : 2) + (attempts[x.id]?.status === 'correct' ? 1 : 0);
-    const best = Math.min(...pool.map(rank)), c = pool.filter(x => rank(x) === best);
-    const pick = c[Math.floor(Math.random() * c.length)];
-    qs.push(pick.id); used.add(pick.id);
-  });
-  if (!qs.length) return null;
-  const base = prev?.baseTitle || res.title;
-  const cTopics = round >= CONCEPT_ROUND ? [...new Set(wrong.map(i => byId(res.questionIds[i])).filter(q => q && q.kind !== 'reading').map(q => q.topic))] : [];
-  const origin = prev?.origin || res.testId;   // 원래 본시험 id: 결과 testId에 담아 주간 리포트가 제목 대신 id로 묶음
-  return { id: `retest-${origin}~${Date.now().toString(36)}`, retest: true, round, from: res.testId, origin, baseTitle: base,
-    title: `재시험 ${round}차 · ${base}`, classes: [], questions: qs, chain: [...used], wrong, studied: [], concepts: cTopics, read: [], created: today() };
-}
+// 클리닉 만들기는 js/clinic.js (node --test로 검사). 여기서는 화면 상태를 넘겨 줌
+const makeRetest = (res, prev) => Clinic.make(res, prev, { byId, pool: all(), readingItems: [...rItems.values()], attempts, today: today() });
 
 function recordAttempt(q, r) {
   attempts[q.id] = { status: r.status, score: r.score, max: r.max, at: Date.now(), tries: (attempts[q.id]?.tries || 0) + 1 };
