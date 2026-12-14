@@ -1009,7 +1009,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .seg button{font:inherit;font-size:14px;font-weight:600;border:0;background:none;color:var(--mut);padding:8px 14px;cursor:pointer;min-height:36px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button.on{background:var(--brand);color:#fff}
-.ana{--a-st:#1f8a9b;--a-wk:#f08c1a;width:794px;max-width:100%;margin:0 auto;padding:30px 34px 22px;background:#fff;color:#151a26;box-shadow:0 4px 24px rgb(16 24 40/.1);font-size:12.5px;line-height:1.45;color-scheme:light}
+.ana{--a-st:#1f8a9b;--a-wk:#f08c1a;--mut:#646b7a;--line:#dfe3ec;--ink:#151a26;--brand:#252261;--ok:#0f8a4a;--bad:#d62d2d;width:794px;max-width:100%;margin:0 auto;padding:30px 34px 22px;background:#fff;color:#151a26;box-shadow:0 4px 24px rgb(16 24 40/.1);font-size:12.5px;line-height:1.45;color-scheme:light}
 .ana-head{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;border-bottom:2.5px solid #252261;padding-bottom:10px}
 .ana-title{display:flex;align-items:center;gap:12px}
 .ana-logo{height:30px;width:auto}
@@ -1027,7 +1027,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-kpi small{font-size:11px;color:#646b7a;font-weight:600}
 .ana-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ana-sum div{border-radius:6px;padding:6px 10px;font-size:12px}
-.ana-sum b{display:inline-block;color:#fff;border-radius:4px;padding:0 6px;margin-right:6px;font-size:11px}
+.ana-sum b{display:inline-block;color:#fff;border-radius:4px;padding:0 6px;margin-right:6px;font-size:11px;line-height:17px;height:17px;vertical-align:1px}
 .ana-sum small{color:#646b7a}
 .ana-sum .st{background:#e8f4f6}.ana-sum .st b{background:var(--a-st)}
 .ana-sum .wk{background:#fff3e6}.ana-sum .wk b{background:var(--a-wk)}
@@ -1047,7 +1047,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-tbl td.lv3{font-size:10.5px;color:#646b7a}
 .ana-tbl tr.rt td{color:#7a8090}
 .ana-tbl i.ct{font-style:normal;font-size:9.5px;background:#eeeef8;color:#252261;border-radius:3px;padding:0 4px;margin-right:4px}
-.ana-tbl b.st,.ana-tbl b.wk{font-size:9.5px;padding:0 4px;border-radius:3px;color:#fff;margin-right:4px}
+.ana-tbl b.st,.ana-tbl b.wk{display:inline-block;font-size:9.5px;line-height:15px;height:15px;vertical-align:1px;padding:0 4px;border-radius:3px;color:#fff;margin-right:4px}
 .ana-tbl b.st{background:var(--a-st)}.ana-tbl b.wk{background:var(--a-wk)}
 .ana-tbl i.lg{font-style:normal;font-weight:400}
 .ana-units td{height:auto;padding-top:5px;padding-bottom:5px;vertical-align:middle}
@@ -1060,7 +1060,7 @@ body.hw-on #view-bank .st-side{display:none!important}
 .ana-bar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:#151a26;margin-left:-1px}
 .ana-comment p{margin:0 0 2px;line-height:1.6}
 .ana-lines{height:44px;background:repeating-linear-gradient(transparent 0 21px,#dfe3ec 21px 22px)}
-.ana-foot span:last-child{white-space:nowrap}
+.ana-foot span:first-child{flex:1;min-width:0}.ana-foot span:last-child{white-space:nowrap;flex:none}
 .ana-foot{display:flex;justify-content:space-between;gap:16px;margin-top:10px;padding-top:6px;border-top:1px solid #dfe3ec;font-size:9.5px;color:#7a8090}
 .ana-loading{padding:40px;text-align:center}
 /* 주간 개별 리포트 */

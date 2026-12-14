@@ -15,6 +15,8 @@
       .trim();
     for (const [re, rep] of CONTRACTIONS) t = t.replace(re, rep);
     return t
+      .replace(/\bcan not\b/g, 'cannot')
+      .replace(/\b(mr|mrs|ms|dr|mt|st|jr|sr|vs)\./g, '$1')   // 약어 마침표(Mr. Kim = Mr Kim)
       .replace(/[,;"]/g, ' ')
       .replace(/[.!?]+$/g, '')
       .replace(/\s+([.!?])/g, '$1')
@@ -30,7 +32,7 @@
 
   function hasPhrase(answer, phrase) {
     const a = ' ' + normalize(answer).replace(/[.!?]/g, ' ') + ' ';
-    const p = normalize(phrase);
+    const p = normalize(phrase).replace(/[.!?]/g, ' ').replace(/\s+/g, ' ').trim();
     return a.replace(/\s+/g, ' ').includes(' ' + p + ' ');
   }
 
@@ -44,7 +46,7 @@
         return (check.min == null || n >= check.min) && (check.max == null || n <= check.max);
       }
       case 'usesAll': { // 배열 영작: 주어진 단어를 모두, 정확히 한 번씩
-        const want = (check.value || []).map(w => normalize(w)).sort();
+        const want = (check.value || []).flatMap(w => normalize(w).replace(/[.!?]/g, '').split(' ')).filter(Boolean).sort();
         const got = normalize(answer).replace(/[.!?]/g, '').split(' ').filter(Boolean).sort();
         return want.length === got.length && want.every((w, i) => w === got[i]);
       }
@@ -72,9 +74,21 @@
     if (!String(answer || '').trim()) return { status: 'empty', checks, points: 0 };
     const n = normalize(answer);
     const exact = (field.answers || []).some(a => normalize(a) === n);
-    if (exact) return { status: 'correct', checks, points: 1 };
     const allPass = checks.length > 0 && checks.every(c => c.pass);
+    // 정답 문장과 같아도 조건(단어 수 등)을 어기면 오답: 축약형(hadn't)은 1단어로 세므로 단어 수가 달라질 수 있음
+    if (exact) return checks.every(c => c.pass) ? { status: 'correct', checks, points: 1 } : { status: 'wrong', checks, points: 0 };
     return { status: allPass ? 'review' : 'wrong', checks, points: 0 };
+  }
+
+  // 어법 수정 두 칸 짝맞춤: 학생이 고친 문장이 정답(첫 '틀린 부분' + 각 '고친 표현')으로 고친 문장 중 하나와 같아야 함
+  // (예: me become → to become 은 두 칸 각각은 정답 목록에 있지만 me가 사라져 틀림)
+  function pairOk(q, answers) {
+    const N = s => normalize(s).replace(/[.!?]/g, ' ').replace(/\s+/g, ' ').trim();
+    const fix = (a, b) => { const s = N(q.sentence), x = N(a), i = (' ' + s + ' ').indexOf(' ' + x + ' '); return x && i >= 0 ? (s.slice(0, i) + N(b) + s.slice(i + x.length)).replace(/\s+/g, ' ').trim() : null; };
+    const [A, B] = q.fields.map(f => f.answers || []);
+    const valid = new Set(B.map(b => fix(A[0], b)).filter(Boolean));
+    const got = fix((answers || [])[0], (answers || [])[1]);
+    return !valid.size || got == null || valid.has(got);
   }
 
   function gradeQuestion(q, answers) {
@@ -90,6 +104,8 @@
       return { status: fields.every(f => f.status === 'review') ? 'review' : 'wrong', fields, score: 0, max };
     }
     const fields = q.fields.map((f, i) => gradeField(f, answers[i]));
+    if (q.type === 'error-fix' && fields.length === 2 && q.sentence && fields.every(f => f.status === 'correct') && !pairOk(q, answers))
+      Object.assign(fields[1], { status: 'wrong', points: 0, checks: [...fields[1].checks, { label: '틀린 부분과 고친 표현이 서로 맞음', pass: false }] });
     const correct = fields.filter(f => f.status === 'correct').length;
     let status = 'wrong';
     if (correct === fields.length) status = 'correct';

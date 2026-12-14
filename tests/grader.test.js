@@ -105,3 +105,15 @@ test('계정: 역할과 반이 올바름', () => {
   assert.equal(s.role, 'student'); assert.equal(s.class, '1반');
   assert.deepEqual(Auth.classes(), ['1반', '2반']);
 });
+
+test('검수 반영: 약어 마침표·can not·어법 수정 짝맞춤·정답이어도 조건 위반은 오답', () => {
+  assert.equal(G.normalize('Mr. Kim can not come.'), G.normalize('Mr Kim cannot come'));
+  assert.ok(G.runCheck({ type: 'includes', value: 'Mt. Everest' }, 'They climbed Mt Everest.'));
+  assert.ok(G.runCheck({ type: 'usesAll', value: ['in order', 'to', 'win'] }, 'in order to win'));
+  const ef = { type: 'error-fix', sentence: 'My parents want me become a doctor.', points: 2, fields: [{ answers: ['become', 'me become'] }, { answers: ['to become', 'me to become'] }] };
+  assert.equal(G.gradeQuestion(ef, ['me become', 'to become']).status, 'wrong');
+  assert.equal(G.gradeQuestion(ef, ['me become', 'me to become']).status, 'correct');
+  const cond = { fields: [{ answers: ['If I had not been sick, I could have gone.'], checks: [{ type: 'words', min: 10, max: 10 }] }] };
+  assert.equal(G.gradeQuestion(cond, ["If I hadn't been sick, I could have gone."]).status, 'wrong');
+  assert.equal(G.gradeQuestion(cond, ['If I had not been sick, I could have gone.']).status, 'correct');
+});

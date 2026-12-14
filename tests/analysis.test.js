@@ -19,10 +19,13 @@ test('분석표: 시험별 난이도 3구간, 재시험은 평균에서 빼고 �
 
 test('분석표: 항목별 정답률·반 평균·우수/보완 표시, 분류표 순서', () => {
   const attempts = { a: { status: 'correct', at }, b: { status: 'correct', at }, f: { status: 'correct', at }, c: { status: 'wrong', at }, d: { status: 'wrong', at }, e: { status: 'correct', at: 1 }, _meta: {} };
-  const mate = { c: { status: 'correct', at }, d: { status: 'correct', at } };
-  const d = A.build({ attempts, classAttempts: [attempts, mate], qById, order: ['관계대명사', '수동태'], from: 500, to: 5000 });
-  assert.deepEqual(d.topics.map(t => [t.topic, t.n, t.p, t.mark, t.cls]), [['관계대명사', 2, 0, 'weak', 50], ['수동태', 3, 100, 'strong', 100]]);
-  assert.equal(d.kpi.solved, 5);
+  const mate = { c: { status: 'correct', at }, d: { status: 'correct', at }, e: { status: 'correct', at } };
+  const d = A.build({ attempts: { ...attempts, e: { status: 'wrong', at } }, classAttempts: [attempts, mate, mate], qById, order: ['관계대명사', '수동태'], from: 500, to: 5000 });
+  // 3문항 이상·60% 미만만 보완, 반 평균은 반 전체 5문항 이상일 때만
+  assert.deepEqual(d.topics.map(t => [t.topic, t.n, t.p, t.mark, t.cls]), [['관계대명사', 3, 0, 'weak', 75], ['수동태', 3, 100, 'strong', null]]);
+  assert.equal(d.kpi.solved, 6);
+  const small = A.build({ attempts: { a: { status: 'wrong', at }, c: { status: 'wrong', at } }, qById, from: 500, to: 5000 });
+  assert.match(A.comment(small, '김엔픽'), /푼 문제가 적어/);
 });
 
 test('분석표: 대단원으로 묶고 단원 안의 약한 항목 이름을 붙임', () => {
@@ -31,27 +34,30 @@ test('분석표: 대단원으로 묶고 단원 안의 약한 항목 이름을 �
   const attempts = { a: ok(), b: ok(), f: ok(), j: ok(), k: ok(), c: no(), d: no(), g: ok(), h: no(), i: no() };
   const units = [{ name: '수동태', topics: ['수동태', '4·5형식 수동태'] }, { name: '관계사', topics: ['관계대명사', '관계부사'] }];
   const d = A.build({ attempts, qById: id => Q2[id], units, from: 500, to: 5000 });
-  assert.deepEqual(d.units.map(u => [u.unit, u.n, u.p, u.mark, u.weakTopics]), [['수동태', 5, 100, 'strong', []], ['관계사', 5, 20, 'weak', ['관계대명사', '관계부사']]]);
-  assert.match(A.comment(d, '김엔픽'), /수동태 단원은 안정적.*관계사\(관계대명사, 관계부사\) 단원은 정답률이 낮아/);
+  assert.deepEqual(d.units.map(u => [u.unit, u.n, u.p, u.mark, u.weakTopics]), [['수동태', 5, 100, 'strong', []], ['관계사', 5, 20, 'weak', ['관계부사']]]);
+  assert.match(A.comment(d, '김엔픽'), /수동태 단원은 안정적.*관계사\(관계부사\) 단원은 정답률이 낮아/);
 });
 
-test('주간: 이번 주 시험만, 클리닉 흐름·상태, 지난 4주 대비', () => {
+test('주간: 이번 주 시험만, 클리닉 흐름·상태(id로 묶음), 지난 시험 클리닉, 지난 4주 대비', () => {
   const D = 864e5, w = 100 * D;   // 그 주 월요일
   const ok = t => ({ status: 'correct', at: t }), no = t => ({ status: 'wrong', at: t });
+  const Q2 = { ...Q, g: { topic: '수동태', level: 1 }, h: { topic: '수동태', level: 1 }, i: { topic: '수동태', level: 1 }, r: { topic: '독해', kind: 'reading' } };
   const results = [
-    { title: '3주차', self: false, score: 6, max: 10, at: w + D, items: [], questionIds: [] },
-    { title: '재시험 1차 · 3주차', self: true, score: 3, max: 4, at: w + D + 9 },
-    { title: '재시험 2차 · 3주차', self: true, score: 1, max: 1, at: w + 2 * D },
-    { title: '단어', self: false, score: 9, max: 10, at: w + 3 * D },
-    { title: '4주차', self: false, score: 5, max: 10, at: w + 4 * D },
-    { title: '지난주', self: false, score: 2, max: 10, at: w - D }];
-  const attempts = { a: ok(w + D), b: ok(w + D), f: ok(w + D), c: no(w + D), x: {}, d: no(w - 3 * D), e: no(w - 3 * D), g: no(w - 3 * D), h: ok(w - 3 * D), i: no(w - 3 * D) };
-  const Q2 = { ...Q, g: { topic: '수동태', level: 1 }, h: { topic: '수동태', level: 1 }, i: { topic: '수동태', level: 1 } };
-  const r = A.weekly({ results, attempts, qById: id => Q2[id], weekStart: w });
-  assert.deepEqual(r.tests.map(t => [t.title, t.steps, t.state]), [['3주차', [60, 75, 100], 'done'], ['단어', [90], 'pass'], ['4주차', [50], 'doing']]);
+    { testId: 't3', title: '문법 평가', self: false, score: 6, max: 10, at: w + D },
+    { testId: 'retest-t3~a', title: '재시험 1차 · 문법 평가', self: true, score: 3, max: 4, at: w + D + 9, questionIds: ['a', 'b'], items: [ok(), no()] },
+    { testId: 'retest-t3~b', title: '재시험 2차 · 문법 평가', self: true, score: 1, max: 1, at: w + 2 * D, questionIds: ['b'], items: [ok()] },
+    { testId: 't4', title: '단어', self: false, score: 9, max: 10, at: w + 3 * D },
+    { testId: 't5', title: '문법 평가', self: false, score: 5, max: 10, at: w + 4 * D },   // 같은 제목이지만 다른 시험
+    { testId: 'self-x', title: '내 시험지', self: true, score: 0, max: 10, at: w + 4 * D },   // 자율 시험은 빠짐
+    { testId: 't0', title: '지난주 독해', self: false, score: 2, max: 10, at: w - D },
+    { testId: 'retest-t0~c', title: '재시험 1차 · 지난주 독해', self: true, score: 0, max: 2, at: w + D, questionIds: ['r'], items: [no()] }];
+  const attempts = { a: ok(w + D), b: ok(w + D), f: ok(w + D), c: no(w + D), g: ok(w + D), h: ok(w + D), d: no(w - 3 * D), e: no(w - 3 * D), i: no(w - 3 * D), x: {} };
+  const r = A.weekly({ results, attempts, qById: id => Q2[id], weekStart: w, now: w + 6 * D });
+  assert.deepEqual(r.tests.map(t => [t.title, t.steps, t.state, t.carried]), [['문법 평가', [60, 75, 100], 'done', false], ['단어', [90], 'pass', false], ['문법 평가', [50], 'doing', false], ['지난주 독해', [20, 0], 'done', true]]);
   assert.equal(r.kpi.tests, 3); assert.equal(r.kpi.avg, 67); assert.equal(r.kpi.clinic, 'doing');
-  assert.equal(r.kpi.acc, 75); assert.equal(r.kpi.delta, 55);
+  assert.equal(r.kpi.acc, 83); assert.equal(r.kpi.delta, null);   // 지난 4주 3문항뿐이라 비교 안 함
   const c = A.weeklyComment(r, '김엔픽');
-  assert.match(c, /시험 3회, 평균 67점.*3주차에서는 첫 점수 60%에서 오답 클리닉 2차까지.*4주차에서는 50%가 나와.*55%p 올랐습니다/);
+  assert.match(c, /시험 3회, 평균 정답률은 67%.*문법 평가에서는 첫 정답률 60%에서 오답 클리닉 2차까지.*다시 다질 예정/);
+  assert.doesNotMatch(c, /0%가 나와|점입니다/);
   assert.match(A.weeklyComment(A.weekly({ results: [], attempts: {}, qById, weekStart: w }), '이엔픽'), /푼 문제가 없습니다/);
 });

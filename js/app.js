@@ -134,7 +134,7 @@ const testById = id => tests.find(t => t.id === id);
 const inList = (u, list) => list.includes('전체') || list.includes(u.class) || arr(u.groups).some(g => list.includes(g)) || (!!u.school && list.includes('학교:' + u.school));
 const myTests = () => tests.filter(t => inList(user, t.classes));
 const testQs = t => t.questions.map(byId).filter(Boolean);
-const PASS = 60;   // 통과 기준 (정답률 %)
+const PASS = 80;   // 통과 기준: 정답률 80% 초과 (80% 이하는 오답 클리닉 · 구글 시트 리포트·독해와 같은 기준)
 const LEFT = '퇴원';   // 그만둔 학생: 분반을 '퇴원'으로 바꿔 두면 목록·배정·미응시에서 빠짐 (아이디는 남겨 두어 다시 쓰지 않음)
 const allStudents = () => people.filter(u => u.role === 'student');
 const students = () => allStudents().filter(u => u.class !== LEFT);
@@ -265,11 +265,12 @@ const retests = () => (Array.isArray(drafts._retests) ? drafts._retests : (draft
 const retestFor = resId => retests().find(r => r.from === resId);
 function makeRetest(res, prev) {
   const round = (prev?.round || 0) + 1;
-  if (prev ? res.items.every(it => it.status === 'correct') : pct(res.score, res.max) > RETEST_CUT) return null;
+  const ok = it => it.status === 'correct' || it.status === 'review';   // review = 조건은 다 맞음(선생님 확인), 클리닉 대상 아님
+  if (prev ? res.items.every(ok) : pct(res.score, res.max) > RETEST_CUT) return null;
   const used = new Set([...(prev?.chain || []), ...res.questionIds]), qs = [], wrong = [], perPassage = {};
   res.items.forEach((it, i) => {
-    if (it.status === 'correct') return;
-    const q = byId(res.questionIds[i]); if (!q) return;
+    if (ok(it)) return;
+    const q = byId(res.questionIds[i]); if (!q || q.manual) return;
     // 독해는 재시험 없음: 처음 한 번만, 틀린 지문마다 같은 지문의 다른 유형 확인 문제 최대 2개
     if (q.kind === 'reading') {
       if (prev) return;
@@ -294,7 +295,8 @@ function makeRetest(res, prev) {
   if (!qs.length) return null;
   const base = prev?.baseTitle || res.title;
   const cTopics = round >= CONCEPT_ROUND ? [...new Set(wrong.map(i => byId(res.questionIds[i])).filter(q => q && q.kind !== 'reading').map(q => q.topic))] : [];
-  return { id: `retest-${Date.now().toString(36)}`, retest: true, round, from: res.testId, baseTitle: base,
+  const origin = prev?.origin || res.testId;   // 원래 본시험 id: 결과 testId에 담아 주간 리포트가 제목 대신 id로 묶음
+  return { id: `retest-${origin}~${Date.now().toString(36)}`, retest: true, round, from: res.testId, origin, baseTitle: base,
     title: `재시험 ${round}차 · ${base}`, classes: [], questions: qs, chain: [...used], wrong, studied: [], concepts: cTopics, read: [], created: today() };
 }
 
@@ -870,7 +872,7 @@ function renderResult(q, answers, r) {
       ${sim ? `<button type="button" class="btn" id="similar" data-id="${esc(sim.id)}">비슷한 문제 풀기 · ${esc(sim.topic)}</button>` : ''}
       <button type="button" class="btn line" id="retry">다시 풀기</button></div>`}
     ${fieldResults(q, answers, r)}
-    ${r.status === 'review' ? `<p class="muted">정답 목록에 없는 표현이지만 조건은 모두 맞았습니다. 확인 후 인정할 수 있어요.</p><button type="button" class="btn line sm" id="accept">맞은 것으로 처리</button>` : ''}
+    ${r.status === 'review' ? (user?.role === 'teacher' ? `<p class="muted">정답 목록에 없는 표현이지만 조건은 모두 맞았습니다. 확인 후 인정할 수 있어요.</p><button type="button" class="btn line sm" id="accept">맞은 것으로 처리</button>` : '<p class="muted">정답 목록에 없는 표현이지만 조건은 모두 맞았습니다. 선생님이 확인해 줄 거예요.</p>') : ''}
     ${ok ? expl : ''}`;
 }
 
@@ -1061,6 +1063,7 @@ async function submitExam(btn) {
     if (rt) drafts._retests = retests().filter(r => r.id !== rt.id);
     if (!isSelf) { const nx = makeRetest(res, rt); if (nx) retests().push(nx); }
     saveDrafts(); saveAttempts();
+    await Backend.flush().catch(() => {});   // 클리닉 목록을 바로 저장 (2.5초 묶음 저장을 기다리지 않음)
     exam = null; refreshBadges();
     showReport(res, user, $('#examReport'), 'examReport');
   });
@@ -1133,7 +1136,7 @@ function reportHTML(res, who, teacherView) {
     ${wrongIdx.length ? `<section><h2>틀린 문제 해설</h2>
       <ol class="wrong-list">${wrongIdx.map(i => {
         const q = qs[i], it = res.items[i];
-        if (!q) return '<li class="card">삭제된 문제입니다.</li>';
+        if (!q) { if (rt && rt.wrong.includes(i) && !rt.studied.includes(i)) { rt.studied.push(i); saveDrafts(); } return '<li class="card">삭제된 문제입니다.</li>'; }
         const r = Grader.gradeQuestion(q, arr(res.answers[i]));
         return `<li class="card" value="${i + 1}">
           <div class="qno"><span class="num">${i + 1}</span><span class="tag">${esc(q.topic)}</span><span class="st ${it.status}">${STATUS[it.status]}</span></div>
@@ -1433,12 +1436,12 @@ async function renderResults() {
 
   const taken = new Set(resRows.map(r => uidOf(r.user)));
   const missing = students().filter(u => inList(u, t.classes) && !taken.has(uidOf(u)));
-  const passed = resRows.filter(r => pct(r.result.score, r.result.max) >= PASS).length, whole = resRows.length + missing.length;
-  $('#resPass').innerHTML = whole ? `<b>${whole}명</b> 중 <b>${passed}명</b>이 통과했어요 <span class="muted">(학생마다 정답률 ${PASS}% 이상이면 통과${missing.length ? ` · 미응시 ${missing.length}명` : ''})</span>` : '';
+  const passed = resRows.filter(r => pct(r.result.score, r.result.max) > PASS).length, whole = resRows.length + missing.length;
+  $('#resPass').innerHTML = whole ? `<b>${whole}명</b> 중 <b>${passed}명</b>이 통과했어요 <span class="muted">(학생마다 정답률 ${PASS}%를 넘으면 통과 · 이하는 오답 클리닉${missing.length ? ` · 미응시 ${missing.length}명` : ''})</span>` : '';
   const qsT = testQs(t);
   $('#resOX').innerHTML = resRows.length ? `<thead><tr><th>이름</th>${qsT.map((_, i) => `<th>${i + 1}</th>`).join('')}<th>점수</th></tr></thead><tbody>${resRows.map(r => `<tr><td>${esc(r.user.name)}</td>${qsT.map((_, i) => { const s = r.result.items[i]?.status; return `<td class="${s === 'correct' ? 'o' : s === 'review' ? 'r' : 'x'}">${s === 'correct' ? 'O' : s === 'review' ? '△' : 'X'}</td>`; }).join('')}<td><b>${r.result.score}</b></td></tr>`).join('')}</tbody>` : '';
   $('#resTable').innerHTML = `<thead><tr><th>이름</th><th>분반</th><th>점수</th><th>정답률</th><th>통과</th><th>제출</th><th></th></tr></thead><tbody>
-    ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td><td>${pct(r.result.score, r.result.max) >= PASS ? '<b class="pass-y">통과</b>' : '<span class="pass-n">미통과</span>'}</td>
+    ${resRows.map((r, i) => `<tr><td>${esc(r.user.name)}</td><td>${esc(r.user.class)}</td><td><b>${r.result.score}</b> / ${r.result.max}</td><td>${pct(r.result.score, r.result.max)}%</td><td>${pct(r.result.score, r.result.max) > PASS ? '<b class="pass-y">통과</b>' : '<span class="pass-n">미통과</span>'}</td>
       <td>${fmtDate(r.result.at)}</td><td><div class="actions"><button type="button" class="btn line sm" data-res-row="${i}">성적표</button><button type="button" class="btn line sm" data-reset-row="${i}">재응시 허용</button></div></td></tr>`).join('')}
     ${missing.map(u => `<tr class="missing"><td>${esc(u.name)}</td><td>${esc(u.class)}</td><td>미응시</td><td></td><td></td><td class="muted">${Backend.shared ? '' : '이 기기 기준'}</td><td></td></tr>`).join('')}
     ${resRows.length + missing.length ? '' : '<tr><td colspan="7" class="muted">대상 학생이 없습니다.</td></tr>'}</tbody>`;
@@ -1514,9 +1517,9 @@ function renderClsBody(c, mem, ts) {
     (async () => {
       const rows = await Promise.all(ts.slice(-8).reverse().map(async t => { const rs = (await Backend.listResults(t.id).catch(() => [])).filter(r => r.user.role === 'student' && inList(r.user, [c])).map(r => regrade(r.result));
         const max = testQs(t).reduce((s, q) => s + q.points, 0), avg = rs.length ? Math.round(rs.reduce((a, r) => a + r.score, 0) / rs.length * 10) / 10 : null;
-        return `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${esc(t.created || '')}</span></td><td>${rs.length} / ${mem.length}</td><td>${avg == null ? '-' : `${avg} / ${max}`}</td><td>${rs.filter(r => pct(r.score, r.max) >= PASS).length}명</td><td><button type="button" class="btn line sm" data-cls-res="${esc(t.id)}">자세히</button></td></tr>`; }));
+        return `<tr><td><b>${esc(t.title)}</b><br><span class="muted">${esc(t.created || '')}</span></td><td>${rs.length} / ${mem.length}</td><td>${avg == null ? '-' : `${avg} / ${max}`}</td><td>${rs.filter(r => pct(r.score, r.max) > PASS).length}명</td><td><button type="button" class="btn line sm" data-cls-res="${esc(t.id)}">자세히</button></td></tr>`; }));
       if (clsSel !== c || clsTab !== 'scores') return;
-      el.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>시험</th><th>응시</th><th>평균</th><th>통과(${PASS}%↑)</th><th></th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="5" class="muted">배정한 시험이 없습니다.</td></tr>'}</tbody></table></div>`;
+      el.innerHTML = `<div class="scroll"><table class="tbl"><thead><tr><th>시험</th><th>응시</th><th>평균</th><th>통과(${PASS}% 초과)</th><th></th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="5" class="muted">배정한 시험이 없습니다.</td></tr>'}</tbody></table></div>`;
     })();
   } else {
     const ex = examDays().filter(x => x.classes.includes(c)).sort((a, b) => a.date.localeCompare(b.date));
@@ -1780,6 +1783,7 @@ async function enter(profile) {
 }
 
 function showLogin(msg = '') {
+  attCache.clear(); anaUid = null; wk = null; dbNotices = []; Object.keys(stuStat).forEach(k => delete stuStat[k]);
   user = null; attempts = {}; studyLog = {}; resetAt = 0; courses = []; hw = null; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
   $('#loginForm').reset();
@@ -1898,7 +1902,7 @@ $('#solver').addEventListener('click', e => {
     if (!filtered().some(q => q.id === id)) { typeFilter = ''; $('#q').value = ''; $('#fTopic').value = ''; $('#fLevel').value = ''; wrongOnly = false; fillFilters(); renderList(); }
     select(id, true, from);
   }
-  else if (t.id === 'accept') {
+  else if (t.id === 'accept' && user?.role === 'teacher') {
     const a = attempts[currentId];
     if (a) { a.status = 'correct'; a.score = a.max; saveAttempts(); }
     t.replaceWith(Object.assign(document.createElement('p'), { className: 'pass', textContent: '맞은 것으로 처리했습니다.' }));
@@ -1911,7 +1915,7 @@ $('#notesList').addEventListener('click', e => {
   const b = e.target.closest('.retry, .item[data-id]'); if (b) goSolve(b.dataset.id);
 });
 $('#clearRecords').addEventListener('click', async () => {
-  if (!(await ask('풀이 기록과 오답노트를 모두 지울까요? 시험 성적표는 지워지지 않습니다.', '지우기'))) return;
+  if (!(await ask('풀이 기록과 오답노트를 모두 지울까요? 시험 성적표는 지워지지 않지만, 학부모 분석표·주간 리포트의 단원별 정답률은 함께 비워집니다.', '지우기'))) return;
   attempts = {}; studyLog = {}; resetAt = Date.now(); saveAttempts(); renderNotes(); refreshBadges();
 });
 
@@ -2073,7 +2077,7 @@ async function openAnalysis(uid, days = anaDays) {
     Backend.attemptsOf(uid).catch(() => ({})),
     u.class ? classAttempts(u.class).catch(() => []) : []]);
   if (anaUid !== uid) return;
-  const d = Analysis.build({ results, attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, units: taxUnits, from, to });
+  const d = Analysis.build({ results: results.map(regrade), attempts, classAttempts: cls.length ? cls : [], qById: byId, order: topicOrder, units: taxUnits, from, to });
   const fmt = t => { const x = new Date(t); return `${x.getFullYear()}.${String(x.getMonth() + 1).padStart(2, '0')}.${String(x.getDate()).padStart(2, '0')}`; };
   const kpi = d.kpi, n = v => v == null ? '–' : v;
   // A4 한 장: 시험은 최근 14회, 문법은 대단원(최대 12줄)으로 묶고 단원 안의 약한 항목만 이름을 붙임
@@ -2093,8 +2097,8 @@ async function openAnalysis(uid, days = anaDays) {
       </header>
       <div class="ana-kpi">
         <div><span>시험</span><b>${kpi.tests}<small>회</small></b></div>
-        <div><span>평균 점수</span><b>${n(kpi.avg)}<small>${kpi.avg != null ? '점' : ''}</small></b></div>
-        <div><span>최고 · 최저</span><b>${n(kpi.best)}<small> / ${n(kpi.worst)}</small></b></div>
+        <div><span>평균 정답률</span><b>${n(kpi.avg)}<small>${kpi.avg != null ? '%' : ''}</small></b></div>
+        <div><span>최고 · 최저</span><b>${n(kpi.best)}<small>${kpi.best != null ? '%' : ''} / ${n(kpi.worst)}${kpi.worst != null ? '%' : ''}</small></b></div>
         <div><span>푼 문제 · 정답률</span><b>${kpi.solved}<small>문항 · ${n(acc)}${acc != null ? '%' : ''}</small></b></div>
         <div><span>오답 클리닉</span><b>${kpi.retests}<small>회</small></b></div>
       </div>
@@ -2113,7 +2117,7 @@ async function openAnalysis(uid, days = anaDays) {
           </tbody></table></section>
       </div>
       <section class="ana-comment"><h2 class="ana-h"><span>3</span>선생님 의견</h2><p>${esc(Analysis.comment(d, u.name))}</p><div class="ana-lines"></div></section>
-      <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 단원 우수 80% 이상 · 보완 60% 미만, ▸ 표시는 단원 안에서 60% 미만인 항목.</span><span>엔픽영어 EN·PEAK</span></footer>
+      <footer class="ana-foot"><span>정답률은 %. 난이도 하 = 중3·고1, 중 = 고2, 상 = 고3·수능. 클리닉 = 틀린 문제를 같은 문법의 다른 문제로 다시 푼 시험. 단원 우수 80% 이상 · 보완 60% 미만(3문항 이상), ▸ 표시는 단원 안에서 60% 미만인 항목. 정답률은 문항마다 가장 최근 풀이 기준.</span><span>엔픽영어 EN·PEAK</span></footer>
     </article>`;
 }
 function closeAnalysis() { anaUid = null; wk = null; $('#anaSheet').hidden = true; $('#anaSheet').innerHTML = ''; $('#view-students').classList.remove('ana-open'); }
@@ -2149,21 +2153,21 @@ function wkPage(u, w, gAvg, start) {
   const dl = d => d == null ? '<td>–</td>' : `<td class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '▲' : d < 0 ? '▼' : ''} ${Math.abs(d)}</td>`;
   const has = k.tests || k.solved, end = start + 7 * 864e5 - 1;
   return `<div class="wk-pick no-print"><label><input type="checkbox" data-wk-pick="${esc(uidOf(u))}"${has ? ' checked' : ''}> ${esc(u.name)} 보내기</label>${has ? '' : '<span class="muted">이번 주 기록 없음</span>'}<button type="button" class="btn line sm" data-wk-png="${esc(uidOf(u))}">이 학생 PNG</button></div>
-  <article class="ana wk" data-wk-uid="${esc(uidOf(u))}" data-wk-name="${esc(u.name)}">
+  <article class="ana wk" data-wk-uid="${esc(uidOf(u))}" data-wk-name="${esc(u.name)}" data-wk-class="${esc(u.class || '')}" data-wk-id="${esc(u.id || '')}">
     <header class="ana-head">
       <div class="ana-title"><img src="img/logo.png" alt="엔픽영어" class="ana-logo"><div><h1>주간 학습 리포트</h1><p>고등 영어 · 문법 서술형</p></div></div>
       <dl class="ana-info"><dt>학생</dt><dd><b>${esc(u.name)}</b></dd><dt>분반</dt><dd>${esc(u.class || '-')}</dd><dt>주차</dt><dd><b>${wkDay(start)} ~ ${wkDay(end)}</b></dd><dt>출력</dt><dd>${Curriculum.key(new Date()).slice(2).replace(/-/g, '.')}</dd></dl>
       <table class="ana-sign"><tr><th>선생님</th><th>학부모</th></tr><tr><td></td><td></td></tr></table>
     </header>
     <div class="ana-kpi wk-kpi">
-      <div><span>이번 주 시험</span><b>${n(k.avg)}<small>${k.avg != null ? `점 · ${k.tests}회${gAvg != null ? ` · 반 평균 ${gAvg}` : ''}` : ''}</small></b></div>
+      <div><span>이번 주 시험 · 평균 정답률</span><b>${n(k.avg)}<small>${k.avg != null ? `% · ${k.tests}회${gAvg != null ? ` · 반 평균 ${gAvg}%` : ''}` : ''}</small></b></div>
       <div><span>푼 문제 · 정답률</span><b>${k.solved}<small>문항${k.acc != null ? ` · ${k.acc}%` : ''}</small></b></div>
       <div><span>지난 4주 대비</span><b class="${k.delta > 0 ? 'up' : k.delta < 0 ? 'dn' : ''}">${k.delta == null ? '–' : `${k.delta > 0 ? '▲' : k.delta < 0 ? '▼' : ''} ${Math.abs(k.delta)}`}<small>${k.delta == null ? '' : '%p'}</small></b></div>
       <div><span>오답 클리닉</span><b class="${k.clinic === 'done' || k.clinic === 'none' ? 'up' : k.clinic === 'doing' ? 'dn' : ''}">${clin[0]}<small> ${clin[1]}</small></b></div>
     </div>
     <h2 class="ana-h"><span>1</span>이번 주 시험 <small>첫 점수 → 오답 클리닉 재시험 (다 맞힐 때까지)</small></h2>
     <table class="ana-tbl wk-tests"><thead><tr><th class="l">시험</th><th>점수</th><th>첫 점수 → 클리닉</th><th>결과</th><th>날짜</th></tr></thead><tbody>
-    ${w.tests.map(t => `<tr><td class="l t">${esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="flow">${flow(t)}</td><td>${st[t.state]}</td><td>${mmdd(t.at)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이번 주에 본 시험이 없습니다.</td></tr>'}
+    ${w.tests.map(t => `<tr><td class="l t">${t.carried ? '<i class="ct">지난 시험 클리닉</i>' : ''}${esc(t.title)}</td><td>${t.score}/${t.max}</td><td class="flow">${flow(t)}</td><td>${st[t.state]}</td><td>${mmdd(t.at)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">이번 주에 본 시험이 없습니다.</td></tr>'}
     </tbody></table>
     <h2 class="ana-h"><span>2</span>이번 주 단원 <small>막대 = 이번 주 정답률 · 눈금 = 반 평균 · ▲▼ = 지난 4주 대비(%p)</small></h2>
     <table class="ana-tbl ana-units wk-units"><thead><tr><th class="l">단원</th><th>문항</th><th class="w">정답률</th><th>지난 4주</th></tr></thead><tbody>
@@ -2178,7 +2182,7 @@ function wkPage(u, w, gAvg, start) {
     <p class="wk-note" contenteditable="true" spellcheck="false" data-wk-note="${esc(uidOf(u))}" data-auto="${esc(auto)}">${esc(note || auto)}</p>
     <h2 class="ana-h"><span>5</span>다음 주</h2>
     <p class="wk-next">${wkNext(u, start) || '수업 시간표에 맞춰 진행합니다.'}</p>
-    <footer class="ana-foot"><span>정답률은 %. 오답 클리닉 = 첫 시험 80% 이하일 때 틀린 문제를 같은 문법의 다른 문제로 다시 푸는 시험(다 맞힐 때까지). 우수 80% 이상 · 보완 60% 미만.</span><span>엔픽영어 EN·PEAK</span></footer>
+    <footer class="ana-foot"><span>정답률은 %. 오답 클리닉 = 첫 시험 80% 이하일 때 틀린 문제를 같은 문법의 다른 문제로 다시 푸는 시험(다 맞힐 때까지). 우수 80% 이상 · 보완 60% 미만. 정답률은 문항마다 가장 최근 풀이 기준.</span><span>엔픽영어 EN·PEAK</span></footer>
   </article>`;
 }
 async function openWeekly(group = wk?.group, start = wk?.start ?? wkDefault()) {
@@ -2199,7 +2203,7 @@ async function openWeekly(group = wk?.group, start = wk?.start ?? wkDefault()) {
   scrollTo(0, 0);
   const data = await Promise.all(mem.map(async u => {
     const [results, attempts] = await Promise.all([Backend.resultsOfUser ? Backend.resultsOfUser(uidOf(u)).catch(() => []) : [], Backend.attemptsOf(uidOf(u)).catch(() => ({}))]);
-    return { u, results, attempts };
+    return { u, results: results.map(regrade), attempts };
   }));
   if (!wk || wk.group !== group || wk.start !== start) return;
   const ga = data.map(x => x.attempts);
@@ -2211,18 +2215,19 @@ async function openWeekly(group = wk?.group, start = wk?.start ?? wkDefault()) {
 }
 async function wkPng(el) {
   await loadJs('js/vendor/html2canvas.min.js');
-  const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+  document.activeElement?.blur(); await document.fonts?.ready;
+  const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, ignoreElements: x => x.classList?.contains('no-print') });
   return new Promise(ok => c.toBlob(ok, 'image/png'));
 }
 const md4 = t => { const x = new Date(t); return String(x.getMonth() + 1).padStart(2, '0') + String(x.getDate()).padStart(2, '0'); };
 const wkSpan = start => `${md4(start)}-${md4(start + 6 * 864e5)}`;
-const wkFile = (name, start) => `${name}_주간리포트_${wkSpan(start)}.png`;
+const wkFile = (a, start) => `${[a.dataset.wkClass, a.dataset.wkName, a.dataset.wkId].filter(Boolean).join('_')}_주간리포트_${wkSpan(start)}.png`.replace(/[\\/:*?"<>|\s]+/g, '_');
 const saveBlob = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.hidden = true; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
 function wkClick(e) {
   const mv = e.target.closest('[data-wk-move]');
   if (mv) { openWeekly(wk.group, wk.start + (+mv.dataset.wkMove) * 7 * 864e5); return true; }
   const one = e.target.closest('[data-wk-png]');
-  if (one) { const el = $(`article[data-wk-uid="${CSS.escape(one.dataset.wkPng)}"]`); busy(one, async () => saveBlob(await wkPng(el), wkFile(el.dataset.wkName, wk.start))); return true; }
+  if (one) { const el = $(`article[data-wk-uid="${CSS.escape(one.dataset.wkPng)}"]`); busy(one, async () => saveBlob(await wkPng(el), wkFile(el, wk.start))); return true; }
   if (e.target.closest('#wkPrint')) {
     [...document.querySelectorAll('#wkPages article')].forEach(a => a.classList.toggle('no-print', !$(`[data-wk-pick="${CSS.escape(a.dataset.wkUid)}"]`)?.checked));
     document.body.classList.add('print-ana'); print(); setTimeout(() => document.body.classList.remove('print-ana'), 500); return true;
@@ -2234,7 +2239,7 @@ function wkClick(e) {
       if (!pick.length) { toast('보낼 학생을 골라 주세요.'); return; }
       await loadJs('js/vendor/jszip.min.js');
       const zip = new JSZip();
-      for (const [i, a] of pick.entries()) { zb.textContent = `만드는 중 ${i + 1}/${pick.length}`; zip.file(wkFile(a.dataset.wkName, wk.start), await wkPng(a)); }
+      for (const [i, a] of pick.entries()) { zb.textContent = `만드는 중 ${i + 1}/${pick.length}`; zip.file(wkFile(a, wk.start), await wkPng(a)); }
       saveBlob(await zip.generateAsync({ type: 'blob' }), `주간리포트_${wk.group}_${wkSpan(wk.start)}.zip`);
       toast(`${pick.length}명 리포트를 내려받았습니다.`);
     });
