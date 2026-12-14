@@ -4,3 +4,7 @@ private/
 
 # 에뮬레이터 로그
 *-debug.log
+
+# 회원 전용 교재 원문은 암호문(.json.enc)만 커밋
+members/*.json
+members/*.pem
