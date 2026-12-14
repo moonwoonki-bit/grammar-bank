@@ -22,7 +22,8 @@
       { "code": "U01-3", "name": "형용사·부사 자리", "aka": ["RANK 37 형용사 자리 vs 부사 자리", "RANK 38 2문형 보어", "감각동사+형용사"], "target": 6 },
       { "code": "U01-4", "name": "자동사·타동사 구별", "aka": ["RANK 47 자동사로 오해하기 쉬운 타동사", "RANK 74 혼동하기 쉬운 동사", "lie/lay", "rise/raise"], "target": 7 },
       { "code": "U01-5", "name": "3·4형식 전환", "aka": ["RANK 58 3문형⇄4문형 전환", "to/for/of"], "target": 5 },
-      { "code": "U01-6", "name": "전치사 동반 동사", "aka": ["RANK 62·63 전치사를 동반하는 동사", "RANK 71 전치사", "prevent A from", "provide A with"], "target": 6 }
+      { "code": "U01-6", "name": "전치사 동반 동사", "aka": ["RANK 62·63 전치사를 동반하는 동사", "RANK 71 전치사", "prevent A from", "provide A with"], "target": 6 },
+      { "code": "U01-7", "name": "품사 전환·명사화", "aka": ["품사 바꾸기", "명사화", "파생어", "decide → decision"], "target": 6 }
     ]},
     { "code": "U02", "name": "시제", "topics": [
       { "code": "U02-1", "name": "현재완료", "aka": ["현재완료 시제", "have p.p.", "현재완료 진행"], "target": 10 },
