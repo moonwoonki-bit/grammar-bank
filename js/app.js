@@ -614,13 +614,14 @@ function renderGrowth() {
 
 /* 공지 · 시험 일정 (공지는 data/notices.json) */
 let notices = null, boardTab = 'notice', noticeEditing = false;
-let topicOrder = [], taxUnits = [];   // data/taxonomy.json 단원 순서
+let topicOrder = [], taxUnits = [], taxAreas = [];   // data/taxonomy.json 영역 > 단원 > 항목 순서
 let concepts = {};   // data/concepts.json 문법 항목별 개념 정리 (클리닉 3차부터 복습)
 fetch('data/concepts.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).then(c => { concepts = c || {}; }).catch(() => {});
 fetch('data/taxonomy.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(t => {
   if (!t?.units) return;
   taxUnits = t.units.map(u => ({ name: u.name, topics: u.topics.map(x => x.name) }));
   topicOrder = taxUnits.flatMap(u => u.topics);
+  taxAreas = (t.areas || []).map(a => ({ name: a.name, units: (a.units || []).map(c => t.units.find(u => u.code === c)?.name).filter(Boolean) }));
   renderAuto();
 }).catch(() => {});
 async function loadNotices() {
@@ -1195,20 +1196,26 @@ function renderAuto() {
   const groups = taxUnits.map(u => ({ name: u.name, topics: u.topics.filter(t => n[t]) })).filter(g => g.topics.length);
   const rest = tps.filter(t => !groups.some(g => g.topics.includes(t)));
   if (rest.length) groups.push({ name: '기타', topics: rest });
-  $('#atTopics').innerHTML = groups.map((g, i) => `<div class="unit-row"><label class="check unit-head"><input type="checkbox" data-unit="${i}"> ${esc(g.name)} <small class="muted">${g.topics.reduce((a, t) => a + n[t], 0)}</small></label><div class="boxes">${g.topics.map(opt).join('')}</div></div>`).join('');
+  const cnt = ts => ts.reduce((a, t) => a + n[t], 0);
+  const unitRow = g => `<div class="unit-row"><label class="check unit-head"><input type="checkbox" data-unit> ${esc(g.name)} <small class="muted">${cnt(g.topics)}</small></label><div class="boxes">${g.topics.map(opt).join('')}</div></div>`;
+  // 영역 > 단원 > 항목 (영역 체크 = 그 아래 단원 전체)
+  const areas = taxAreas.map(a => ({ name: a.name, gs: groups.filter(g => a.units.includes(g.name)) })).filter(a => a.gs.length);
+  const loose = groups.filter(g => !areas.some(a => a.gs.includes(g)));
+  $('#atTopics').innerHTML = areas.map(a => `<div class="area-row"><label class="check area-head"><input type="checkbox" data-area> ${esc(a.name)} <small class="muted">${cnt(a.gs.flatMap(g => g.topics))}</small></label>${a.gs.map(unitRow).join('')}</div>`).join('') + loose.map(unitRow).join('');
   syncUnits();
   const has = !!$('#atClass').value;
   $('#atNoRepeat').disabled = $('#atWeak').disabled = !has;
   $('#atMix').options[0].textContent = has ? '반 수준에 맞춤' : '반 수준에 맞춤 (반을 고르면)';
 }
 function syncUnits() {
-  document.querySelectorAll('#atTopics .unit-row').forEach(r => {
-    const xs = [...r.querySelectorAll('.boxes input')], on = xs.filter(x => x.checked).length, h = r.querySelector('[data-unit]');
+  document.querySelectorAll('#atTopics .unit-row, #atTopics .area-row').forEach(r => {
+    const xs = [...r.querySelectorAll('.boxes input')], on = xs.filter(x => x.checked).length, h = r.querySelector(r.classList.contains('area-row') ? '[data-area]' : '[data-unit]');
     h.checked = on === xs.length; h.indeterminate = on > 0 && on < xs.length;
   });
 }
 $('#atTopics').addEventListener('change', e => {
-  if (e.target.dataset.unit != null) e.target.closest('.unit-row').querySelectorAll('.boxes input').forEach(x => { x.checked = e.target.checked; });
+  const head = e.target.dataset.area != null ? '.area-row' : e.target.dataset.unit != null ? '.unit-row' : null;
+  if (head) e.target.closest(head).querySelectorAll('.boxes input').forEach(x => { x.checked = e.target.checked; });
   syncUnits();
 });
 $('#atClass').addEventListener('change', renderAuto);

@@ -1000,7 +1000,11 @@ body.hw-on #view-bank .st-side{display:none!important}
 .unit-row:first-child{border-top:0}
 .unit-head{font-weight:700;min-height:36px}
 .unit-row .boxes{gap:2px 16px}
-@media(max-width:700px){.unit-row{grid-template-columns:minmax(0,1fr)}.unit-row .boxes{padding-left:26px}}
+.area-row{padding:6px 0 4px;border-top:2px solid var(--line)}
+.area-row:first-child{border-top:0}
+.area-head{font-weight:800;color:var(--brand);min-height:32px}
+.area-row .unit-row{margin-left:24px}
+@media(max-width:700px){.area-row .unit-row{margin-left:12px}.unit-row{grid-template-columns:minmax(0,1fr)}.unit-row .boxes{padding-left:26px}}
 /* ===== 학부모용 개인 학습 분석표: A4 한 장 (화면 = 인쇄, 폭 794px = A4) ===== */
 #view-students.ana-open>*:not(#anaSheet){display:none}
 .ana-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:794px;margin:0 auto 14px}

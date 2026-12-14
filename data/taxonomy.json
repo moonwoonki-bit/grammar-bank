@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "note": "고등 영어 문법 서술형 분류표. topic 이름은 questions.json의 topic과 똑같이 씁니다. aka는 교재·기출 자료를 분류할 때 같은 항목으로 묶을 다른 이름입니다. target은 강좌(주2회×25문항×8주=400) 구성에 필요한 항목별 목표 문항 수입니다.",
+  "version": 3,
+  "note": "고등 영어 문법 서술형 분류표. 영역(areas) > 단원(units) > 항목(topics) 3단. topic 이름은 questions.json·concepts.json의 topic과 똑같이 씁니다. 학년은 따로 표시하지 않고 문항 난이도 1~5(중3~수능)로 나타냅니다. aka는 같은 항목으로 묶을 다른 이름, target은 항목별 목표 문항 수입니다.",
   "levels": {
     "1": "하 (중3): 규칙 하나를 그대로 적용",
     "2": "중하 (고1): 기본 규칙 + 문맥 판단 하나",
@@ -15,78 +15,94 @@
     "transform": "주어진 말로 시작하는 문장으로 바꿔 쓰기",
     "blank": "괄호 속 단어를 알맞은 형태로 빈칸 채우기"
   },
+  "areas": [
+    { "code": "A1", "name": "문장의 기초", "units": ["U01", "U02"] },
+    { "code": "A2", "name": "동사", "units": ["U03", "U04", "U05", "U06"] },
+    { "code": "A3", "name": "준동사", "units": ["U07", "U08", "U09"] },
+    { "code": "A4", "name": "절과 연결", "units": ["U10", "U11", "U12"] },
+    { "code": "A5", "name": "비교·일치·특수구문", "units": ["U13", "U14", "U15"] }
+  ],
   "units": [
-    { "code": "U01", "name": "문장의 형식", "topics": [
+    { "code": "U01", "name": "문장의 형식", "area": "A1", "topics": [
       { "code": "U01-1", "name": "5형식·목적격보어", "aka": ["목적격 보어", "5형식", "want/ask/tell + O + to-v"], "target": 10 },
       { "code": "U01-2", "name": "사역·지각동사", "aka": ["사역동사", "지각동사", "make/have/let", "see/hear/feel"], "target": 12 },
-      { "code": "U01-3", "name": "형용사·부사 자리", "aka": ["RANK 37 형용사 자리 vs 부사 자리", "RANK 38 2문형 보어", "감각동사+형용사"], "target": 6 },
+      { "code": "U01-3", "name": "3·4형식 전환", "aka": ["RANK 58 3문형⇄4문형 전환", "to/for/of"], "target": 5 },
       { "code": "U01-4", "name": "자동사·타동사 구별", "aka": ["RANK 47 자동사로 오해하기 쉬운 타동사", "RANK 74 혼동하기 쉬운 동사", "lie/lay", "rise/raise"], "target": 7 },
-      { "code": "U01-5", "name": "3·4형식 전환", "aka": ["RANK 58 3문형⇄4문형 전환", "to/for/of"], "target": 5 },
-      { "code": "U01-6", "name": "전치사 동반 동사", "aka": ["RANK 62·63 전치사를 동반하는 동사", "RANK 71 전치사", "prevent A from", "provide A with"], "target": 6 },
-      { "code": "U01-7", "name": "품사 전환·명사화", "aka": ["품사 바꾸기", "명사화", "파생어", "decide → decision"], "target": 6 }
+      { "code": "U01-5", "name": "전치사 동반 동사", "aka": ["RANK 62·63 전치사를 동반하는 동사", "RANK 71 전치사", "prevent A from", "provide A with"], "target": 6 }
     ]},
-    { "code": "U02", "name": "시제", "topics": [
-      { "code": "U02-1", "name": "현재완료", "aka": ["현재완료 시제", "have p.p.", "현재완료 진행"], "target": 10 },
-      { "code": "U02-2", "name": "과거완료", "aka": ["had p.p.", "대과거"], "target": 10 }
+    { "code": "U02", "name": "품사와 자리", "area": "A1", "topics": [
+      { "code": "U02-1", "name": "형용사·부사 자리", "aka": ["RANK 37 형용사 자리 vs 부사 자리", "RANK 38 2문형 보어", "감각동사+형용사"], "target": 6 },
+      { "code": "U02-2", "name": "동사 자리·준동사 자리", "aka": ["RANK 15 주어로 쓰이는 동명사", "RANK 24 동사 자리 vs 준동사 자리"], "target": 7 },
+      { "code": "U02-3", "name": "품사 전환·명사화", "aka": ["품사 바꾸기", "명사화", "파생어", "decide → decision"], "target": 6 },
+      { "code": "U02-4", "name": "재귀대명사", "aka": ["RANK 55 인칭대명사·재귀대명사", "-self/-selves", "enjoy oneself", "재귀 용법·강조 용법"], "target": 6 }
     ]},
-    { "code": "U03", "name": "조동사", "topics": [
-      { "code": "U03-1", "name": "조동사+have p.p.", "aka": ["must have p.p.", "should have p.p.", "cannot have p.p.", "과거에 대한 추측·후회"], "target": 10 },
-      { "code": "U03-2", "name": "여러 가지 조동사 표현", "aka": ["RANK 61", "had better", "would rather", "may well", "may as well", "cannot help"], "target": 6 },
-      { "code": "U03-3", "name": "당위성 should", "aka": ["RANK 73 당위성 동사+that+(should)+동사원형", "insist/suggest/demand that"], "target": 6 }
+    { "code": "U03", "name": "시제", "area": "A2", "topics": [
+      { "code": "U03-1", "name": "현재완료", "aka": ["현재완료 시제", "have p.p.", "현재완료 진행"], "target": 10 },
+      { "code": "U03-2", "name": "과거완료", "aka": ["had p.p.", "대과거"], "target": 10 }
     ]},
-    { "code": "U04", "name": "수동태", "topics": [
-      { "code": "U04-1", "name": "수동태", "aka": ["수동태 기본", "by 이외의 전치사", "It is said that"], "target": 12 },
-      { "code": "U04-2", "name": "4·5형식 수동태", "aka": ["4형식 수동태", "5형식 수동태", "사역·지각동사 수동태"], "target": 8 }
+    { "code": "U04", "name": "조동사", "area": "A2", "topics": [
+      { "code": "U04-1", "name": "조동사+have p.p.", "aka": ["must have p.p.", "should have p.p.", "cannot have p.p.", "과거에 대한 추측·후회"], "target": 10 },
+      { "code": "U04-2", "name": "여러 가지 조동사 표현", "aka": ["RANK 61", "had better", "would rather", "may well", "may as well", "cannot help"], "target": 6 },
+      { "code": "U04-3", "name": "당위성 should", "aka": ["RANK 73 당위성 동사+that+(should)+동사원형", "insist/suggest/demand that"], "target": 6 }
     ]},
-    { "code": "U05", "name": "부정사", "topics": [
-      { "code": "U05-1", "name": "to부정사 용법", "aka": ["명사적 용법", "형용사적 용법", "부사적 용법"], "target": 10 },
-      { "code": "U05-2", "name": "가주어 it", "aka": ["가주어 진주어", "가목적어 it", "의미상 주어 for/of"], "target": 12 },
-      { "code": "U05-3", "name": "too~to·enough to", "aka": ["too ~ to", "enough to", "so ~ that 전환"], "target": 8 },
-      { "code": "U05-4", "name": "가목적어 it", "aka": ["RANK 32 가목적어-진목적어", "find it 형용사 to-v"], "target": 7 },
-      { "code": "U05-5", "name": "준동사의 태·완료형", "aka": ["RANK 39 to부정사·동명사의 태", "RANK 40 완료부정사·완료동명사"], "target": 6 },
-      { "code": "U05-6", "name": "의문사+to부정사", "aka": ["RANK 64", "how to", "what to"], "target": 5 }
+    { "code": "U05", "name": "수동태", "area": "A2", "topics": [
+      { "code": "U05-1", "name": "수동태", "aka": ["수동태 기본", "by 이외의 전치사", "It is said that"], "target": 12 },
+      { "code": "U05-2", "name": "4·5형식 수동태", "aka": ["4형식 수동태", "5형식 수동태", "사역·지각동사 수동태"], "target": 8 }
     ]},
-    { "code": "U06", "name": "동명사", "topics": [
-      { "code": "U06-1", "name": "동명사·to부정사", "aka": ["동명사 목적어", "to부정사 목적어", "remember/forget/stop + ing/to"], "target": 12 },
-      { "code": "U06-2", "name": "동명사 관용표현", "aka": ["look forward to -ing", "be used to -ing", "cannot help -ing", "전치사+동명사"], "target": 8 }
+    { "code": "U06", "name": "가정법", "area": "A2", "topics": [
+      { "code": "U06-1", "name": "가정법 과거", "aka": ["가정법 과거 기본", "If I were"], "target": 10 },
+      { "code": "U06-2", "name": "가정법 과거완료", "aka": ["If + had p.p.", "would have p.p."], "target": 10 },
+      { "code": "U06-3", "name": "I wish·as if", "aka": ["I wish 가정법", "as if 가정법"], "target": 8 },
+      { "code": "U06-4", "name": "혼합가정법·if 생략", "aka": ["혼합 가정법", "Were I", "Had I", "Without/But for"], "target": 6 }
     ]},
-    { "code": "U07", "name": "분사", "topics": [
-      { "code": "U07-1", "name": "감정 분사", "aka": ["감정 동사 분사", "-ing/-ed 형용사"], "target": 10 },
-      { "code": "U07-2", "name": "분사의 명사 수식", "aka": ["현재분사·과거분사 수식", "분사 후치 수식"], "target": 10 },
-      { "code": "U07-3", "name": "분사구문", "aka": ["분사구문 만들기", "완료 분사구문", "being 생략"], "target": 12 },
-      { "code": "U07-4", "name": "with+명사+분사", "aka": ["부대상황", "with 분사구문"], "target": 6 }
+    { "code": "U07", "name": "to부정사", "area": "A3", "topics": [
+      { "code": "U07-1", "name": "to부정사 용법", "aka": ["명사적 용법", "형용사적 용법", "부사적 용법"], "target": 10 },
+      { "code": "U07-2", "name": "가주어 it", "aka": ["가주어 진주어", "가목적어 it", "의미상 주어 for/of"], "target": 12 },
+      { "code": "U07-3", "name": "가목적어 it", "aka": ["RANK 32 가목적어-진목적어", "find it 형용사 to-v"], "target": 7 },
+      { "code": "U07-4", "name": "too~to·enough to", "aka": ["too ~ to", "enough to", "so ~ that 전환"], "target": 8 },
+      { "code": "U07-5", "name": "의문사+to부정사", "aka": ["RANK 64", "how to", "what to"], "target": 5 },
+      { "code": "U07-6", "name": "준동사의 태·완료형", "aka": ["RANK 39 to부정사·동명사의 태", "RANK 40 완료부정사·완료동명사"], "target": 6 }
     ]},
-    { "code": "U08", "name": "관계사", "topics": [
-      { "code": "U08-1", "name": "관계대명사", "aka": ["주격·목적격·소유격 관계대명사", "전치사+관계대명사", "that 전용"], "target": 14 },
-      { "code": "U08-2", "name": "관계대명사 what", "aka": ["what 관계대명사", "선행사 포함"], "target": 10 },
-      { "code": "U08-3", "name": "관계부사", "aka": ["where/when/why/how", "the way how 불가"], "target": 10 },
-      { "code": "U08-4", "name": "계속적 용법", "aka": [", which", ", who", "계속적 용법 which = and it"], "target": 8 },
-      { "code": "U08-5", "name": "복합관계사", "aka": ["whoever", "whatever", "however", "no matter"], "target": 8 }
+    { "code": "U08", "name": "동명사", "area": "A3", "topics": [
+      { "code": "U08-1", "name": "동명사·to부정사", "aka": ["동명사 목적어", "to부정사 목적어", "remember/forget/stop + ing/to"], "target": 12 },
+      { "code": "U08-2", "name": "동명사 관용표현", "aka": ["look forward to -ing", "be used to -ing", "cannot help -ing"], "target": 8 },
+      { "code": "U08-3", "name": "전치사+동명사", "aka": ["전치사 뒤 동명사", "without -ing", "by -ing", "instead of -ing", "be interested in -ing"], "target": 6 }
     ]},
-    { "code": "U09", "name": "가정법", "topics": [
-      { "code": "U09-1", "name": "가정법 과거", "aka": ["가정법 과거 기본", "If I were"], "target": 10 },
-      { "code": "U09-2", "name": "가정법 과거완료", "aka": ["If + had p.p.", "would have p.p."], "target": 10 },
-      { "code": "U09-3", "name": "I wish·as if", "aka": ["I wish 가정법", "as if 가정법"], "target": 8 },
-      { "code": "U09-4", "name": "혼합가정법·if 생략", "aka": ["혼합 가정법", "Were I", "Had I", "Without/But for"], "target": 6 }
+    { "code": "U09", "name": "분사", "area": "A3", "topics": [
+      { "code": "U09-1", "name": "감정 분사", "aka": ["감정 동사 분사", "-ing/-ed 형용사"], "target": 10 },
+      { "code": "U09-2", "name": "분사의 명사 수식", "aka": ["현재분사·과거분사 수식", "분사 후치 수식"], "target": 10 },
+      { "code": "U09-3", "name": "분사구문", "aka": ["분사구문 만들기", "완료 분사구문", "being 생략"], "target": 12 },
+      { "code": "U09-4", "name": "with+명사+분사", "aka": ["부대상황", "with 분사구문"], "target": 6 }
     ]},
-    { "code": "U10", "name": "비교", "topics": [
-      { "code": "U10-1", "name": "비교급", "aka": ["비교급 강조", "much/even/far", "배수 비교"], "target": 10 },
-      { "code": "U10-2", "name": "원급·최상급 비교", "aka": ["as ~ as", "최상급 의미 원급·비교급", "No other ~"], "target": 8 },
-      { "code": "U10-3", "name": "the 비교급, the 비교급", "aka": ["the 비교급", "~할수록 더 ~하다"], "target": 8 }
+    { "code": "U10", "name": "관계사", "area": "A4", "topics": [
+      { "code": "U10-1", "name": "관계대명사", "aka": ["주격·목적격·소유격 관계대명사", "전치사+관계대명사", "that 전용"], "target": 14 },
+      { "code": "U10-2", "name": "관계대명사 what", "aka": ["what 관계대명사", "선행사 포함"], "target": 10 },
+      { "code": "U10-3", "name": "관계부사", "aka": ["where/when/why/how", "the way how 불가"], "target": 10 },
+      { "code": "U10-4", "name": "계속적 용법", "aka": [", which", ", who", "계속적 용법 which = and it"], "target": 8 },
+      { "code": "U10-5", "name": "복합관계사", "aka": ["whoever", "whatever", "however", "no matter"], "target": 8 }
     ]},
-    { "code": "U11", "name": "접속사·명사절", "topics": [
-      { "code": "U11-1", "name": "간접의문문", "aka": ["의문사절", "if/whether 간접의문문"], "target": 10 },
-      { "code": "U11-2", "name": "명사절 that·whether", "aka": ["that절", "whether절", "동격 that"], "target": 6 },
-      { "code": "U11-3", "name": "상관접속사·병렬", "aka": ["both A and B", "not only A but also B", "either/neither", "병렬 구조"], "target": 8 },
-      { "code": "U11-4", "name": "부사절 접속사", "aka": ["RANK 34 목적·결과", "RANK 35 시간·조건", "RANK 36 양보·대조", "RANK 65 원인·이유", "RANK 66 양태", "so that", "such ~ that", "although", "now that"], "target": 10 }
+    { "code": "U11", "name": "명사절", "area": "A4", "topics": [
+      { "code": "U11-1", "name": "명사절 that·whether", "aka": ["that절", "whether절", "동격 that"], "target": 6 },
+      { "code": "U11-2", "name": "간접의문문", "aka": ["의문사절", "if/whether 간접의문문"], "target": 10 }
     ]},
-    { "code": "U12", "name": "일치·특수구문", "topics": [
-      { "code": "U12-1", "name": "수일치", "aka": ["주어 동사 수일치", "the number of", "each/every", "RANK 76 There+V+S"], "target": 14 },
-      { "code": "U12-2", "name": "강조 구문", "aka": ["It is ~ that 강조", "do 강조"], "target": 8 },
-      { "code": "U12-3", "name": "도치", "aka": ["부정어 도치", "Only 도치", "so/neither 도치", "장소 부사 도치"], "target": 8 },
-      { "code": "U12-4", "name": "동사 자리·준동사 자리", "aka": ["RANK 15 주어로 쓰이는 동명사", "RANK 24 동사 자리 vs 준동사 자리"], "target": 7 },
-      { "code": "U12-5", "name": "대명사 수일치·재귀대명사", "aka": ["RANK 33 대명사의 수일치", "RANK 55 인칭대명사·재귀대명사", "that/those"], "target": 6 },
-      { "code": "U12-6", "name": "부정구문·동격·생략", "aka": ["RANK 51 부정구문", "RANK 52 동격", "RANK 68 생략구문"], "target": 7 }
+    { "code": "U12", "name": "접속사", "area": "A4", "topics": [
+      { "code": "U12-1", "name": "부사절 접속사", "aka": ["RANK 34 목적·결과", "RANK 35 시간·조건", "RANK 65 원인·이유", "RANK 66 양태", "so that", "such ~ that", "although", "now that"], "target": 10 },
+      { "code": "U12-2", "name": "양보·대조 접속사", "aka": ["RANK 36 양보·대조", "although/though/even though", "despite/in spite of", "no matter how", "while 대조"], "target": 6 },
+      { "code": "U12-3", "name": "상관접속사·병렬", "aka": ["both A and B", "not only A but also B", "either/neither", "병렬 구조"], "target": 8 }
+    ]},
+    { "code": "U13", "name": "비교", "area": "A5", "topics": [
+      { "code": "U13-1", "name": "비교급", "aka": ["비교급 강조", "much/even/far", "배수 비교"], "target": 10 },
+      { "code": "U13-2", "name": "원급·최상급 비교", "aka": ["as ~ as", "최상급 의미 원급·비교급", "No other ~"], "target": 8 },
+      { "code": "U13-3", "name": "the 비교급, the 비교급", "aka": ["the 비교급", "~할수록 더 ~하다"], "target": 8 }
+    ]},
+    { "code": "U14", "name": "일치", "area": "A5", "topics": [
+      { "code": "U14-1", "name": "수일치", "aka": ["주어 동사 수일치", "the number of", "each/every", "RANK 76 There+V+S"], "target": 14 },
+      { "code": "U14-2", "name": "대명사 수일치", "aka": ["RANK 33 대명사의 수일치", "that/those", "it/them", "one/ones"], "target": 6 }
+    ]},
+    { "code": "U15", "name": "특수구문", "area": "A5", "topics": [
+      { "code": "U15-1", "name": "강조 구문", "aka": ["It is ~ that 강조", "do 강조"], "target": 8 },
+      { "code": "U15-2", "name": "도치", "aka": ["부정어 도치", "Only 도치", "so/neither 도치", "장소 부사 도치"], "target": 8 },
+      { "code": "U15-3", "name": "부정구문·동격·생략", "aka": ["RANK 51 부정구문", "RANK 52 동격", "RANK 68 생략구문"], "target": 7 }
     ]}
   ]
 }
