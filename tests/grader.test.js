@@ -42,7 +42,7 @@ test('채점: 정답 / 확인 필요 / 오답 / 부분 점수', () => {
   assert.equal(G.gradeQuestion(g004, ['If I am you, I will accept it.']).status, 'wrong');
   const g001 = Q.find(q => q.id === 'g001');
   const r = G.gradeQuestion(g001, ['are', 'were']);
-  assert.equal(r.status, 'wrong'); assert.equal(r.score, 1);
+  assert.equal(r.status, 'wrong'); assert.equal(r.score, g001.points / 2);   // 두 칸 중 한 칸: 배점의 절반
 });
 
 test('배열 영작: 단어를 빼먹거나 더하면 조건 불통과', () => {
