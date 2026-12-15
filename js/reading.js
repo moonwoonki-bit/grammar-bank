@@ -126,6 +126,11 @@
       passages.push({ id, source: obj(p.source), text: p.text.trim(), card: obj(p.card), scope: arr(p.scope).map(String) });
     });
     const known = new Set(have.passages.map(p => p.id));
+    // 고친 판 다시 올리기: 문항 번호(no)와 출처(source)가 같은 문항은 새로 붙이지 않고 그 자리(id)에 덮어씀
+    const noKey = q => (q && s(q.no) ? `${s(q.no)}|${typeof q.source === 'string' ? s(q.source) : ''}` : '');
+    const byNo = new Map(have.questions.filter(noKey).map(q => [noKey(q), q]));
+    const newP = new Set(passages.map(p => p.id)), remap = new Map(), updated = [];
+    const strip = ({ id, points, ...x }) => JSON.stringify(x);
 
     arr(bundle.questions).forEach((q, i) => {
       const tag = `문항 ${i + 1}${q?.passage ? `(지문 ${q.passage})` : ''}`;
@@ -136,7 +141,17 @@
       if (errs.length) { errors.push(...errs.map(e => `${tag}: ${e}`)); return; }
       if (grammarTopics && q.grammar) q.grammar.filter(g => !grammarTopics.includes(g)).forEach(g => warnings.push(`${tag}: 문법 태그 "${g}"는 34개 문법 항목에 없음`));
       const { id: _drop, ...rest } = q;
-      const out = g ? { ...rest, level: +q.level } : { ...rest, passage: pid, level: +q.level };
+      const out = g ? { ...rest, level: +q.level } : { ...rest, passage: remap.get(pid) || pid, level: +q.level };
+      const prev = byNo.get(noKey(q));
+      if (prev) {
+        if (!g && newP.has(pid) && prev.passage && !remap.has(pid)) {   // 지문 글이 바뀜 → 예전 지문 id에 새 글
+          const np = passages.find(p => p.id === pid); np.id = prev.passage; remap.set(pid, prev.passage); out.passage = prev.passage;
+        }
+        out.id = prev.id; out.points = +q.points > 0 ? +q.points : defaultPoints(out);
+        const pChanged = !g && remap.get(pid) === out.passage;
+        if (!pChanged && strip(out) === strip(prev)) { warnings.push(`${tag}: 이미 있는 문항과 같아 건너뜁니다.`); return; }
+        updated.push(out.id); questions.push(out); return;
+      }
       if (seen.has(key(out))) { warnings.push(`${tag}: 이미 있는 문항과 같아 건너뜁니다.`); return; }
       seen.add(key(out));
       out.id = pad('r', ++rn);
@@ -154,7 +169,7 @@
     }
     const noQ = passages.filter(p => !questions.some(q => q.passage === p.id));
     if (noQ.length) warnings.push(`문항이 없는 지문: ${noQ.map(p => p.id).join(', ')}`);
-    return { errors, warnings, passages, questions };
+    return { errors, warnings, passages, questions, updated };
   }
 
   /* 시험별 묶음: 시험에 들어간 지문 + 그 지문의 모든 문항(확인 문제용) */

@@ -80,7 +80,7 @@ test('sourceLabel', () => {
 // 교재 문항 한 파일(Duet 형식): 독해는 지문+문항으로, 문법은 지문 없는 회원 전용 문법 문항으로
 const duet = () => [
   { kind: 'reading', qtype: 'order', level: 4, source: '수특B 03강 02번', pid: 'L03-02', prompt: '순서로 가장 적절한 것은?', intro: TEXT, parts: { A: 'Alpha part.', B: 'Beta part.', C: 'Gamma part.' }, choices: ['(A)-(C)-(B)', '(B)-(A)-(C)', '(B)-(C)-(A)', '(C)-(A)-(B)', '(C)-(B)-(A)'], answer: 4, explanation: '해설', no: 'R001' },
-  { kind: 'reading', qtype: 'main-idea', level: 5, source: '수특B 03강 02번', pid: 'L03-02', prompt: '요지로 가장 적절한 것은?', passage: TEXT.replace('However', 'It’s true; however'), choices: ['a', 'b', 'c', 'd', 'e'], answer: 1, explanation: '해설', note: '교재 표기 고침' },
+  { kind: 'reading', qtype: 'main-idea', level: 5, source: '수특B 03강 02번', pid: 'L03-02', prompt: '요지로 가장 적절한 것은?', passage: TEXT.replace('However', 'It’s true; however'), choices: ['a', 'b', 'c', 'd', 'e'], answer: 1, explanation: '해설', note: '교재 표기 고침', no: 'R002' },
   { source: '수특B 03강 02번', pid: 'L03-02', type: 'blank', topic: '수동태', level: 4, prompt: '괄호 안의 말을 알맞은 형태로 쓰시오.', sentence: 'The bridge ______ (build) in 1990.', fields: [{ label: '빈칸', answers: ['was built'] }], explanation: '과거 수동태', no: 'G001' }
 ];
 test('fromList: Duet 형식을 지문·문항으로 바꾸고 source·pid·note는 그대로 둠', () => {
@@ -107,4 +107,16 @@ test('교재 문법 문항: 분류표 밖 항목·틀린 모범답안은 막음,
   const pack = R.makePack(['r003'], bank);
   assert.deepEqual(pack.questions.map(q => q.id), ['r003']);
   assert.deepEqual(pack.passages, []);
+});
+test('고친 판 다시 올리기: 같은 no·source 문항은 같은 id에 덮어쓰고, 바뀐 지문 글도 예전 지문 id로', () => {
+  const tp = ['수동태'], bank = R.prepare(duet(), {}, tp);
+  const fixed = duet(); fixed[1].passage = fixed[1].passage + ' Extra sentence.'; fixed[1].choices[4] = 'e2'; fixed[2].explanation = '해설 고침';
+  const r = R.prepare(fixed, bank, tp);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.updated.sort(), ['r002', 'r003']);
+  assert.deepEqual(r.questions.map(q => q.id).sort(), ['r002', 'r003']);
+  assert.deepEqual(r.passages.map(p => p.id), [bank.questions[1].passage]);
+  assert.ok(r.passages[0].text.endsWith('Extra sentence.'));
+  const again = R.prepare(duet(), { passages: bank.passages, questions: bank.questions }, tp);
+  assert.equal(again.questions.length, 0);
 });

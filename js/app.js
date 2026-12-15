@@ -1371,7 +1371,7 @@ $('#rFile').addEventListener('change', async e => {
   const li = (list, cls) => `<ul class="${cls}">${list.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${list.length > 40 ? `<li>…외 ${list.length - 40}개</li>` : ''}</ul>`;
   $('#rCheck').innerHTML = r.errors.length
     ? `<p class="fail"><b>오류 ${r.errors.length}개</b> — 고친 뒤 다시 골라 주세요. 아무것도 올라가지 않았습니다.</p>${li(r.errors, 'fail')}`
-    : `<p class="pass"><b>검사 통과</b> · 새 지문 ${r.passages.length}개 · 새 문항 ${r.questions.length}개</p>
+    : `<p class="pass"><b>검사 통과</b> · 새 문항 ${r.questions.length - r.updated.length}개${r.updated.length ? ` · 고친 문항 ${r.updated.length}개 (같은 자리에 덮어씀)` : ''}</p>
        <p class="muted">${Object.entries(by).map(([t, n]) => `${esc(t)} ${n}`).join(' · ') || '새 문항 없음'}</p>
        ${r.warnings.length ? `<p><b>확인할 점 ${r.warnings.length}개</b> (올리는 데는 지장 없음)</p>${li(r.warnings, 'warn')}` : ''}`;
   if (!r.errors.length && (r.passages.length || r.questions.length)) { rPrepared = r; $('#rUpload').hidden = false; }
@@ -1381,7 +1381,8 @@ $('#rUpload').addEventListener('click', e => {
   const r = rPrepared;
   busy(e.currentTarget, async () => {
     await Backend.saveReading(r);
-    rbank.passages.push(...r.passages); rbank.questions.push(...r.questions); addReading(r.passages, r.questions);
+    const put = (list, xs) => xs.forEach(x => { const i = list.findIndex(y => y.id === x.id); if (i >= 0) list[i] = x; else list.push(x); });
+    put(rbank.passages, r.passages); put(rbank.questions, r.questions); addReading(r.passages, r.questions);
     rPrepared = null; $('#rUpload').hidden = true; $('#rFile').value = '';
     $('#rCheck').innerHTML = `<p class="pass">지문 ${r.passages.length}개 · 문항 ${r.questions.length}개를 올렸습니다 (${r.questions[0]?.id || ''}${r.questions.length > 1 ? `~${r.questions[r.questions.length - 1].id}` : ''}).</p>`;
     renderReadingBank(); renderList(); renderAuto();

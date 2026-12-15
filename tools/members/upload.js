@@ -48,9 +48,11 @@ async function main() {
     if (r.errors.length) { console.log(`✗ ${f}: 오류 ${r.errors.length}개 — 하나도 올리지 않음`); r.errors.slice(0, 15).forEach(e => console.log('   - ' + hide(e))); bad++; continue; }
     const jobs = [...r.passages.map(p => [`passages/${p.id}`, p]), ...r.questions.map(q => [`readingQuestions/${q.id}`, q])];
     for (let i = 0; i < jobs.length; i += 10) await Promise.all(jobs.slice(i, i + 10).map(([p, x]) => { const { id: _, ...rest } = x; return call(`${DB}/${p}`, { method: 'PATCH', body: JSON.stringify({ fields: { data: str(JSON.stringify(rest)) } }) }); }));
-    bank.passages.push(...r.passages); bank.questions.push(...r.questions);
-    const g = r.questions.filter(Reading.isGrammar).length;
-    console.log(`✓ ${f}: 새 지문 ${r.passages.length} · 새 독해 ${r.questions.length - g} · 새 교재 문법 ${g}${r.questions.length ? ` (${r.questions[0].id}~${r.questions.at(-1).id})` : ' (이미 모두 올라가 있음)'}${r.warnings.length ? ` · 확인할 점 ${r.warnings.length}개` : ''}`);
+    const put = (list, xs) => xs.forEach(x => { const i = list.findIndex(y => y.id === x.id); if (i >= 0) list[i] = x; else list.push(x); });
+    const upd = new Set(r.updated || []), oldP = new Set(bank.passages.map(p => p.id));
+    const fresh = r.questions.filter(q => !upd.has(q.id)), g = fresh.filter(Reading.isGrammar).length;
+    put(bank.passages, r.passages); put(bank.questions, r.questions);
+    console.log(`✓ ${f}: 새 지문 ${r.passages.filter(p => !oldP.has(p.id)).length} · 새 독해 ${fresh.length - g} · 새 교재 문법 ${g}${fresh.length ? ` (${fresh[0].id}~${fresh.at(-1).id})` : ''} · 고친 문항 ${upd.size}${r.questions.length ? '' : ' (이미 모두 최신)'}`);
   }
   const stray = [...new Set(bank.questions.flatMap(q => Reading.isGrammar(q) ? [q.topic] : (Array.isArray(q.grammar) ? q.grammar : [])).filter(x => x && !topics.includes(x)))];
   console.log(`서버 은행(올린 뒤): 지문 ${bank.passages.length} · 문항 ${bank.questions.length} (교재 문법 ${bank.questions.filter(Reading.isGrammar).length})`);
