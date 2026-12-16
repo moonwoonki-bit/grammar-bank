@@ -129,7 +129,7 @@ test('문항 본문(display) 검사: 유형마다 꼭 있어야 하는 자리 �
     return R.prepare(b, {}, T).errors.join(' ');
   };
   // 글의 순서: (A)(B)(C)가 모두 있어야 한다
-  assert.match(base({ type: '글의 순서' }), /display\(문항 본문\)가 필요/);
+  assert.match(base({ type: '글의 순서' }), /\(A\) \(B\) \(C\)/);
   assert.match(base({ type: '글의 순서', display: '(A) 가.\n\n(B) 나.' }), /\(A\) \(B\) \(C\)/);
   assert.deepEqual(base({ type: '글의 순서', display: '(A) 가.\n\n(B) 나.\n\n(C) 다.' }), '');
   // 문장 넣기 · 흐름에 맞지 않는 문장: ①~⑤ 다섯 자리
@@ -142,6 +142,11 @@ test('문항 본문(display) 검사: 유형마다 꼭 있어야 하는 자리 �
   // 밑줄 친 말의 뜻: <u>…</u>
   assert.match(base({ type: '밑줄 친 말의 뜻', display: 'no underline' }), /밑줄/);
   assert.deepEqual(base({ type: '밑줄 친 말의 뜻', display: 'a <u>cold fish</u> here' }), '');
+  // 빈칸·①~⑤·밑줄이 지문 글 안에 있으면 display 없이도 통과 (Duet 형식은 지문에 표시를 넣음)
+  const q0 = { type: '빈칸 채우기', passage: 'p001', prompt: '빈칸에 들어갈 말은?', level: 3, explanation: '해설', choices: ['a', 'b', 'c', 'd', 'e'], answer: 1 };
+  assert.deepEqual(R.checkQuestion(q0, 'Memory is ________ when we test ourselves.'), []);
+  assert.match(R.checkQuestion(q0, 'Memory is stronger when we test ourselves.').join(' '), /빈칸/);
+  assert.deepEqual(R.checkQuestion({ ...q0, type: '문장 넣기' }, 'A ① B ② C ③ D ④ E ⑤ F'), []);
   // 본문이 필요 없는 유형은 display 없이도 통과 (요지·주제 등)
   assert.deepEqual(base({}), '');
 });

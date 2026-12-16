@@ -87,7 +87,8 @@
     return errs;
   }
 
-  function checkQuestion(q) {
+  // ptext: 이 문항이 쓰는 지문 글 (모르면 null). 빈칸·①~⑤·밑줄은 지문에 있어도 되므로 지문+본문을 함께 봄
+  function checkQuestion(q, ptext = null) {
     if (!q || typeof q !== 'object') return ['객체가 아님'];
     if (isGrammar(q)) return checkGrammar(q);
     const errs = [], t = TYPE[q.type];
@@ -96,12 +97,10 @@
     if (!s(q.prompt)) errs.push('prompt(발문) 없음');
     if (!LV.includes(+q.level)) errs.push('level은 1~5');
     if (!s(q.explanation)) errs.push('explanation(해설) 없음');
-    const body = BODY[q.type], disp = s(q.display);
-    if (body) {
-      if (!disp) errs.push(`${q.type}은(는) display(문항 본문)가 필요 — 지금은 학생이 풀 거리가 없음`);
-      else {
-        if (!body.want(disp)) errs.push(`display에 ${body.why} 있어야 함`);
-      }
+    const body = BODY[q.type], disp = s(q.display), all = [s(ptext), disp].join('\n');
+    if (body && (disp || ptext != null)) {
+      if (!all.trim()) errs.push(`${q.type}은(는) 지문이나 display(문항 본문)가 필요 — 지금은 학생이 풀 거리가 없음`);
+      else if (!body.want(all)) errs.push(`지문·본문에 ${body.why} 있어야 함`);
     }
     for (const k of ['prompt', 'display', 'explanation', 'evidence']) if (q[k] != null && String(q[k]).length > LIMIT.field * (k === 'display' ? 3 : 1)) errs.push(`${k}가 너무 김`);
     if (t.format === 'choice') {
@@ -158,8 +157,9 @@
     arr(bundle.questions).forEach((q, i) => {
       const tag = `문항 ${i + 1}${q?.passage ? `(지문 ${q.passage})` : ''}`;
       const g = isGrammar(q);
-      const errs = g ? checkGrammar(q, grammarTopics) : checkQuestion(q);
       const pid = q && !g ? (map.get(q.passage) || (known.has(q.passage) ? q.passage : null)) : null;
+      const ptext = pid ? (passages.find(p => p.id === pid) || have.passages.find(p => p.id === pid))?.text ?? null : null;
+      const errs = g ? checkGrammar(q, grammarTopics) : checkQuestion(q, ptext);
       if (q && !g && s(q.passage) && !pid) errs.push(`지문 "${q.passage}"이(가) passages에 없음`);
       if (errs.length) { errors.push(...errs.map(e => `${tag}: ${e}`)); return; }
       if (grammarTopics && q.grammar) q.grammar.filter(g => !grammarTopics.includes(g)).forEach(g => warnings.push(`${tag}: 문법 태그 "${g}"는 34개 문법 항목에 없음`));

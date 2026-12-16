@@ -40,7 +40,7 @@ function audit(bank) {
     if (R.isGrammar(q)) { R.checkQuestion(q).forEach(e => add(q.id, where, '오류', e)); continue; }
     if (q.passage && !p) add(q.id, where, '오류', `지문 ${q.passage}이(가) 서버에 없음 — 학생 화면에 지문이 안 나옴`);
     if (p) used.set(p.id, (used.get(p.id) || 0) + 1);
-    R.checkQuestion(q).forEach(e => add(q.id, where, '오류', e));
+    R.checkQuestion(q, p ? p.text : null).forEach(e => add(q.id, where, '오류', e));
   }
   for (const p of bank.passages) if (!used.has(p.id)) add(p.id, label(p), '확인', '이 지문에 딸린 독해 문항이 없음');
   // 같은 지문 안에서 정답 번호가 한쪽으로 몰렸는지 (객관식 4문항 이상)
