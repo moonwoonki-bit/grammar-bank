@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const G = require('../js/grader.js');
 const Q = require('../data/questions.json');
 
-const TYPES = ['error-fix', 'arrange', 'condition', 'transform', 'blank'];
+const TYPES = ['error-fix', 'arrange', 'condition', 'transform', 'blank', 'ox-fix'];
 
 test('questions.json: 형식이 올바르고 id가 겹치지 않음', () => {
   const ids = new Set();
