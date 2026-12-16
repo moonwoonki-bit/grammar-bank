@@ -10,7 +10,7 @@ const bundle = () => ({
   passages: [{ id: 'A', source: { kind: 'mock', year: 2025, grade: 2, month: 9, number: 22 }, text: TEXT, card: { topic: '인출 연습의 효과' } }],
   questions: [
     { passage: 'A', type: '요지', level: 2, prompt: '다음 글의 요지로 가장 적절한 것은?', choices: ['다시 읽기가 가장 좋다.', '떠올리려 애쓰는 것이 기억을 강화한다.', '공부 시간을 늘려야 한다.', '교과서는 요약해야 한다.', '친구와 공부해야 한다.'], answer: 2, evidence: 'trying to recall the material without looking is far more effective', explanation: '보지 않고 떠올리는 연습이 더 효과적이라는 내용이다.' },
-    { passage: 'A', type: '요약문 빈칸 영작', level: 4, prompt: '요약문의 빈칸에 들어갈 말을 쓰시오.', fields: [{ label: '(A)', answers: ['recall'] }], explanation: '떠올리기(recall)가 핵심.' }
+    { passage: 'A', type: '요약문 빈칸 영작', level: 4, prompt: '요약문의 빈칸에 들어갈 말을 쓰시오.', display: 'Trying to ________ information without looking makes memory stronger.', fields: [{ label: '(A)', answers: ['recall'] }], explanation: '떠올리기(recall)가 핵심.' }
   ]
 });
 
@@ -119,4 +119,29 @@ test('고친 판 다시 올리기: 같은 no·source 문항은 같은 id에 덮�
   assert.ok(r.passages[0].text.endsWith('Extra sentence.'));
   const again = R.prepare(duet(), { passages: bank.passages, questions: bank.questions }, tp);
   assert.equal(again.questions.length, 0);
+});
+
+test('문항 본문(display) 검사: 유형마다 꼭 있어야 하는 자리 표시가 빠지면 막음', () => {
+  const T = ['수동태'];
+  const base = extra => {
+    const b = bundle();
+    b.questions = [{ ...b.questions[0], ...extra }];
+    return R.prepare(b, {}, T).errors.join(' ');
+  };
+  // 글의 순서: (A)(B)(C)가 모두 있어야 한다
+  assert.match(base({ type: '글의 순서' }), /display\(문항 본문\)가 필요/);
+  assert.match(base({ type: '글의 순서', display: '(A) 가.\n\n(B) 나.' }), /\(A\) \(B\) \(C\)/);
+  assert.deepEqual(base({ type: '글의 순서', display: '(A) 가.\n\n(B) 나.\n\n(C) 다.' }), '');
+  // 문장 넣기 · 흐름에 맞지 않는 문장: ①~⑤ 다섯 자리
+  assert.match(base({ type: '문장 넣기', display: 'A ① B ② C ③ D ④ E' }), /① ~ ⑤/);
+  assert.deepEqual(base({ type: '문장 넣기', display: 'A ① B ② C ③ D ④ E ⑤ F' }), '');
+  assert.match(base({ type: '흐름에 맞지 않는 문장', display: '① 가 ② 나' }), /① ~ ⑤/);
+  // 빈칸류: 밑줄 빈칸
+  assert.match(base({ type: '빈칸 채우기', display: 'No blank here at all.' }), /빈칸/);
+  assert.deepEqual(base({ type: '빈칸 채우기', display: 'Familiarity is not ______.' }), '');
+  // 밑줄 친 말의 뜻: <u>…</u>
+  assert.match(base({ type: '밑줄 친 말의 뜻', display: 'no underline' }), /밑줄/);
+  assert.deepEqual(base({ type: '밑줄 친 말의 뜻', display: 'a <u>cold fish</u> here' }), '');
+  // 본문이 필요 없는 유형은 display 없이도 통과 (요지·주제 등)
+  assert.deepEqual(base({}), '');
 });

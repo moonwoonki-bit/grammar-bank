@@ -29,6 +29,22 @@
   const LV = [1, 2, 3, 4, 5];
   const flat = t => s(t).replace(/\s+/g, ' ');
 
+  /* 유형별 문항 본문(display) 규칙.
+   * 겉(선택지·정답 번호·해설)이 멀쩡해도 본문이 비거나 자리 표시가 빠지면 학생은 풀 수 없다.
+   * 예: 「글의 순서」인데 주어진 글이 없으면 단서가 사라져 답이 여러 개가 된다. */
+  const hasBlank = d => /_{3,}/.test(d);
+  const allNum = d => NUM.every(n => d.includes(n));
+  const BODY = {
+    '글의 순서': { want: d => ['(A)', '(B)', '(C)'].every(k => d.includes(k)), why: '(A) (B) (C) 세 덩어리가 모두' },
+    '문장 넣기': { want: allNum, why: '① ~ ⑤ 다섯 자리가 모두' },
+    '흐름에 맞지 않는 문장': { want: allNum, why: '① ~ ⑤ 다섯 문장 번호가 모두' },
+    '빈칸 채우기': { want: hasBlank, why: '빈칸(___)이' },
+    '요약문 완성': { want: hasBlank, why: '빈칸(___)이' },
+    '요약문 빈칸 영작': { want: hasBlank, why: '빈칸(___)이' },
+    '빈칸 단어 형태 바꾸기': { want: hasBlank, why: '빈칸(___)이' },
+    '밑줄 친 말의 뜻': { want: d => /<u>[\s\S]*?<\/u>/.test(d), why: '밑줄(<u>…</u>)이' }
+  };
+
   // 문항 → 화면·채점용 공통 모양 (문법 문항과 같은 칸: type·topic·fields·points)
   function toItem(q) {
     if (isGrammar(q)) return { ...q, level: LV.includes(+q.level) ? +q.level : 3, points: +q.points > 0 ? +q.points : defaultPoints(q) };
@@ -80,6 +96,13 @@
     if (!s(q.prompt)) errs.push('prompt(발문) 없음');
     if (!LV.includes(+q.level)) errs.push('level은 1~5');
     if (!s(q.explanation)) errs.push('explanation(해설) 없음');
+    const body = BODY[q.type], disp = s(q.display);
+    if (body) {
+      if (!disp) errs.push(`${q.type}은(는) display(문항 본문)가 필요 — 지금은 학생이 풀 거리가 없음`);
+      else {
+        if (!body.want(disp)) errs.push(`display에 ${body.why} 있어야 함`);
+      }
+    }
     for (const k of ['prompt', 'display', 'explanation', 'evidence']) if (q[k] != null && String(q[k]).length > LIMIT.field * (k === 'display' ? 3 : 1)) errs.push(`${k}가 너무 김`);
     if (t.format === 'choice') {
       if (!Array.isArray(q.choices) || q.choices.length !== 5 || q.choices.some(c => !s(c))) errs.push('선택지(choices) 5개가 필요');
