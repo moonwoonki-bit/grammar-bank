@@ -241,6 +241,7 @@ const inputHTML = (q, f, id, value = '') => {
   const input = long
     ? `<textarea id="${id}" rows="${q.manual ? 3 : 2}" spellcheck="false" autocapitalize="sentences" placeholder="${q.manual ? '우리말로 쓰세요' : '영어로 답을 쓰세요'}">${esc(value)}</textarea>`
     : `<input id="${id}" value="${esc(value)}" spellcheck="false" autocapitalize="none" placeholder="답 입력">`;
+  if (q.type === 'ox-fix') return `<label class="ox">${esc(f.label || '답')}<span class="oxrow"><input id="${id}" value="${esc(value)}" spellcheck="false" autocapitalize="none" placeholder="O 또는 고친 말"><button type="button" class="oxbtn" data-ox="${id}" title="옳음(O)">O</button></span></label>`;
   return `<label>${esc(f.label || '답')}${input}${wc ? `<span class="wc" data-wc="${id}">0단어</span>` : ''}</label>`;
 };
 function updateWordCounts(rootEl = document) {
@@ -424,6 +425,7 @@ function continueId() {
   }
   return (qs.find(q => !attempts[q.id]) || qs.find(open))?.id || null;
 }
+document.addEventListener('click', e => { const b = e.target.closest('[data-ox]'); if (!b) return; e.preventDefault(); const i = document.getElementById(b.dataset.ox); if (!i) return; i.value = i.value === 'O' ? '' : 'O'; i.dispatchEvent(new Event('input', { bubbles: true })); });
 document.addEventListener('click', e => { if (e.target.closest('#continueBtn, #sideContinue')) { const id = continueId(); if (id) goSolve(id); } });
 document.addEventListener('click', e => { const j = e.target.closest('[data-jump]'); if (j) { e.preventDefault(); document.getElementById(j.dataset.jump)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } });
 

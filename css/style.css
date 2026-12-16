@@ -131,6 +131,12 @@ main{padding-block:24px 48px}
 .chip:hover{background:var(--brand-soft)}
 .chip.used{opacity:.3;cursor:default}
 .fields{display:grid;gap:12px}
+.fields:has(> label.ox){grid-template-columns:repeat(5,minmax(0,1fr))}
+.fields:has(> label.ox) > :not(label.ox){grid-column:1/-1}
+.oxrow{display:flex;gap:6px;margin-top:6px}.oxrow input{flex:1;min-width:0;margin:0}
+.oxbtn{flex:none;width:42px;border:1px solid var(--brand);background:var(--card);color:var(--brand);border-radius:10px;font-weight:800;cursor:pointer}
+.oxbtn:hover{background:var(--brand-soft)}
+@media (max-width:700px){.fields:has(> label.ox){grid-template-columns:1fr 1fr}}
 .wc{font-size:13px;color:var(--mut);font-weight:500;justify-self:end}
 .verdict{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 18px;border-radius:12px;font-size:20px;font-weight:800}
 .verdict.correct{background:var(--ok-soft);color:var(--ok)}.verdict.wrong{background:var(--bad-soft);color:var(--bad)}.verdict.review{background:var(--warn-soft);color:var(--warn)}
