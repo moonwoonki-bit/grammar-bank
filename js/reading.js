@@ -24,7 +24,7 @@
   const pad = (p, n) => p + String(n).padStart(3, '0');
   const key = q => [q.passage, q.type, s(q.prompt), s(q.display), JSON.stringify(q.choices || null), s(q.sentence), s(q.korean), JSON.stringify((q.fields || []).map(f => f.answers))].join('|');
   // 교재 문법 서술형(회원 전용): 문법 은행과 같은 유형·배점, 지문 없이 문항만
-  const GTYPES = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4 };
+  const GTYPES = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4, 'ox-fix': 3 };
   const isGrammar = q => q && q.kind === 'grammar';
   const LV = [1, 2, 3, 4, 5];
   const flat = t => s(t).replace(/\s+/g, ' ');

@@ -127,3 +127,11 @@ test('G-04 정답 문장과 같아도 조건(단어 수)을 어기면 오답 (�
   assert.equal(G.gradeQuestion(cond, ["If I hadn't been sick, I could have gone."]).status, 'wrong');
   assert.equal(G.gradeQuestion(cond, ['If I had not been sick, I could have gone.']).status, 'correct');
 });
+
+test('G-OX O/X 고치기: 옳은 자리는 O(○, 0, ㅇ 등), 틀린 자리는 고친 말', () => {
+  const G = require('../js/grader.js');
+  const q = { type: 'ox-fix', points: 3, fields: [{ label: '(a)', answers: ['O'] }, { label: '(b)', answers: ['are'] }] };
+  for (const o of ['O', 'o', '○', '0', 'ㅇ']) assert.equal(G.gradeQuestion(q, [o, 'are']).status, 'correct');
+  assert.equal(G.gradeQuestion(q, ['X', 'are']).status, 'wrong');
+  assert.equal(G.gradeQuestion(q, ['O', 'O']).status, 'wrong');
+});

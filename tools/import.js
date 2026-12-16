@@ -10,7 +10,7 @@ const qPath = path.join(root, 'data/questions.json');
 const bank = JSON.parse(fs.readFileSync(qPath, 'utf8'));
 const tax = JSON.parse(fs.readFileSync(path.join(root, 'data/taxonomy.json'), 'utf8'));
 const topics = new Set(tax.units.flatMap(u => u.topics.map(t => t.name)));
-const P = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4 };
+const P = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4, 'ox-fix': 3 };
 
 let raw = fs.readFileSync(process.argv[2], 'utf8');
 const m = raw.match(/```(?:json)?\s*([\s\S]*?)```/); if (m) raw = m[1];

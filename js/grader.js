@@ -72,6 +72,8 @@
   function gradeField(field, answer) {
     const checks = (field.checks || []).map(c => ({ label: checkLabel(c), pass: runCheck(c, answer) }));
     if (!String(answer || '').trim()) return { status: 'empty', checks, points: 0 };
+    // O/X 고치기: 옳은 자리는 O 하나만 쓰면 됨 (o, ○, ◯, 0, ㅇ도 O로 봄)
+    if ((field.answers || []).some(a => String(a).trim().toUpperCase() === 'O') && /^[oO○◯0ㅇ]$/.test(String(answer).trim())) answer = 'O';
     const n = normalize(answer);
     const exact = (field.answers || []).some(a => normalize(a) === n);
     const allPass = checks.length > 0 && checks.every(c => c.pass);

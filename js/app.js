@@ -5,7 +5,7 @@
    구역: 공통 · 상태 · 문제 풀기 · 오답노트 · 시험(학생) · 성적표
         · 시험 출제 · 성적 · 학생 관리 · 문제 등록(선생님) · 화면 전환 · 로그인 · 시작
    ========================================================= */
-const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', condition: '조건 영작', transform: '문장 전환', blank: '빈칸 완성' };
+const TYPES = { 'error-fix': '어법 수정', arrange: '배열 영작', condition: '조건 영작', transform: '문장 전환', blank: '빈칸 완성', 'ox-fix': 'O/X 고치기' };
 // 난이도 5단계: 1 하(중3) · 2 중하(고1) · 3 중(고2) · 4 중상(고3) · 5 상(수능)
 const LEVELS = { 1: '하', 2: '중하', 3: '중', 4: '중상', 5: '상' };
 const LV_FOR = { 1: '중3', 2: '고1', 3: '고2', 4: '고3', 5: '수능' };
@@ -21,6 +21,7 @@ const ICONS = {
   arrange: svg('<rect x="3" y="5" width="7" height="5" rx="1.5"/><rect x="14" y="14" width="7" height="5" rx="1.5"/><path d="M14 7.5h4a2 2 0 0 1 2 2V11M10 16.5H6a2 2 0 0 1-2-2V13"/>'),
   condition: svg('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 12l3 3 5-6"/>'),
   transform: svg('<path d="M4 9h13l-3-3M20 15H7l3 3"/>'),
+  'ox-fix': svg('<circle cx="7.5" cy="12" r="3.5"/><path d="M14 8.5l6 7M20 8.5l-6 7"/>'),
   blank: svg('<path d="M4 16h5M15 16h5"/><rect x="10" y="12" width="4" height="6" rx="1" stroke-dasharray="2 2"/><path d="M4 8h16"/>')
 };
 const ALL_VIEWS = ['classes', 'bank', 'exam', 'notes', 'assign', 'courses', 'results', 'students', 'admin'];

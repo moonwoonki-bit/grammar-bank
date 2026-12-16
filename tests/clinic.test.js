@@ -47,3 +47,19 @@ test('C-06 독해는 첫 클리닉에서만, 같은 지문의 다른 유형 확�
   assert.deepEqual(rt.questions, ['r2']);
   assert.equal(C.make(res(['r2'], ['wrong']), { round: 1, chain: ['r1', 'r2'] }, ctx), null);
 });
+
+test('C-10 쌍둥이 묶음: 같은 family의 안 본 문항을 차례로 냄 (같은 유형의 다른 문제보다 먼저)', () => {
+  const F = {
+    f1: { id: 'f1', topic: '수일치', type: 'error-fix', family: 'R77-R01-01', variant: 1 },
+    f2: { id: 'f2', topic: '수일치', type: 'error-fix', family: 'R77-R01-01', variant: 2 },
+    f3: { id: 'f3', topic: '수일치', type: 'error-fix', family: 'R77-R01-01', variant: 3 },
+    o1: { id: 'o1', topic: '수일치', type: 'error-fix' }, o2: { id: 'o2', topic: '수일치', type: 'error-fix', family: 'R77-R02-04' }
+  };
+  const c = { byId: id => F[id], pool: [F.o1, F.o2, F.f1, F.f2, F.f3], readingItems: [], today: '2026-12-16', random: () => 0 };
+  const r1 = C.make(res(['f1'], ['wrong']), null, c);
+  assert.deepEqual(r1.questions, ['f2']);
+  const r2 = C.make(res(['f2'], ['wrong'], { testId: r1.id }), r1, c);
+  assert.deepEqual(r2.questions, ['f3']);
+  const r3 = C.make(res(['f3'], ['wrong'], { testId: r2.id }), r2, c);
+  assert.ok(['o1', 'o2'].includes(r3.questions[0]));   // 묶음을 다 쓰면 같은 문법·같은 유형
+});

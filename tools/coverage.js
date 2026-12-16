@@ -10,7 +10,7 @@ const gapsOnly = process.argv.includes('--gaps');
 const topics = T.units.flatMap(u => u.topics.map(t => ({ ...t, unit: u.name })));
 const known = new Set(topics.map(t => t.name));
 const pad = (s, n) => { s = String(s); const w = [...s].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 2 : 1), 0); return s + ' '.repeat(Math.max(0, n - w)); };
-console.log(pad('문법 항목', 26) + TYPES.map(t => pad({ 'error-fix': '어법수정', arrange: '배열', condition: '조건', transform: '전환', blank: '빈칸' }[t] || t, 9)).join('') + pad('난이도1/2/3/4/5', 13) + '합계/목표');
+console.log(pad('문법 항목', 26) + TYPES.map(t => pad({ 'error-fix': '어법수정', arrange: '배열', condition: '조건', transform: '전환', blank: '빈칸', 'ox-fix': 'OX' }[t] || t, 9)).join('') + pad('난이도1/2/3/4/5', 13) + '합계/목표');
 let total = 0, target = 0, short = 0, shortN = 0;
 for (const t of topics) {
   const qs = Q.filter(q => q.topic === t.name);

@@ -8,7 +8,7 @@
  *   Q-05 좁은 includes 의심: 관사·소유격이 낀 4단어 이상 includes (자연스러운 다른 답을 오답 처리할 수 있음)
  */
 const G = require('../js/grader.js');
-const BASE = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4 };
+const BASE = { 'error-fix': 2, blank: 2, arrange: 3, transform: 3, condition: 4, 'ox-fix': 3 };
 const lineKeys = q => String(q.sentence || q.korean || '').split('\n')
   .map(l => l.replace(/^\(\d+\)\s*/, '').replace(/_+|\([^)]*\)/g, ' ').replace(/[^a-z0-9가-힣 ]/gi, ' ').toLowerCase().replace(/\s+/g, ' ').trim())
   .filter(l => l.split(' ').length >= 4);
