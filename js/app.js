@@ -957,7 +957,7 @@ function renderTake() {
     <ol class="exam-list">
       ${segments(qs).map(sg => sg.p
         ? `<li class="rgroup"><details class="rg-passage card" open><summary class="rg-fold">지문 ${rangeLabel(sg.idx)} <span class="op">접기</span><span class="cl">펴기</span></summary>${passageHTML(rPassages.get(sg.p), sg.idx)}</details><ol class="rg-qs">${sg.idx.map(i => xqHTML(qs[i], i, test)).join('')}</ol></li>`
-        : sg.idx.map(i => xqHTML(qs[i], i, test)).join('')).join('')}
+        : sg.idx.map(i => xqHTML(qs[i], i, test, givenOf(qs[i], qs))).join('')).join('')}
     </ol>
     <div class="exam-end card"><p>모든 문제를 다 풀었나요? 제출하면 바로 채점되고 성적표가 나옵니다.</p>
       <button type="button" class="btn" id="submitExam2">제출하고 성적표 보기</button></div>`;
@@ -966,12 +966,12 @@ function renderTake() {
 }
 
 /* 시험 문항 한 개 (문법 서술형 · 독해 객관식 · 독해 서술형) */
-function xqHTML(q, qi, test) {
+function xqHTML(q, qi, test, given = '') {
   return `<li class="card xq" data-qi="${qi}">
     <div class="qno"><span class="num">${qi + 1}</span><span class="tag t">${esc(typeName(q))}</span>${q.kind === 'reading' ? '' : `<span class="tag">${esc(q.topic)}</span>`}<span>${q.points}점</span>
       <button type="button" class="later-btn" data-later="${qi}" aria-pressed="${!!exam.later?.has(qi)}">${exam.later?.has(qi) ? '★ 나중에 보기' : '☆ 나중에 보기'}</button></div>
     <p class="prompt">${esc(q.prompt)}</p>
-    ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
+    ${displayHTML(q, given)}
     ${qBody(q)}
     ${q.format === 'choice' ? choicesHTML(q, `x${qi}_0`, exam.answers[qi][0]) : `
     ${q.words?.length ? `<div class="fields">${chipsHTML(q, Grader.seedOf(test.id + q.id), `data-chips="${qi}"`)}
@@ -982,9 +982,19 @@ function xqHTML(q, qi, test) {
 const choicesHTML = (q, name, val) => `<div class="choices" role="radiogroup" aria-label="선택지">${q.choices.map((c, i) =>
   `<label class="choice"><input type="radio" name="${name}" value="${i + 1}" ${String(val) === String(i + 1) ? 'checked' : ''}><span class="cn">${Reading.NUM[i]}</span><span class="ct">${rich(c)}</span><button type="button" class="ch-x" data-strike="1" aria-pressed="false" aria-label="${i + 1}번 보기 지우기" title="보기 지우기">✕</button></label>`).join('')}</div>`;
 // 같은 지문 문항을 묶음: [{ p: 지문 id 또는 null, idx: [문항 번호…] }]
+// 「글의 순서」에서 지문이 곧 주어진 글이면(본문이 (A)로 시작) 지문 상자를 따로 세우지 않고
+// 수능 시험지처럼 발문 아래 한 상자에 「주어진 글 → (A)(B)(C)」로 싣는다. 같은 지문을 쓰는 문항이 또 있으면 원래대로.
+function givenOf(q, qs) {
+  if (q?.kind !== 'reading' || q.type !== '글의 순서' || !q.passage) return '';
+  if (/\S/.test(String(q.display || '').split('(A)')[0])) return '';
+  if (qs.some(x => x !== q && x.passage === q.passage)) return '';
+  return passageOf(q)?.text || '';
+}
+const displayHTML = (q, given) => (q.display || given
+  ? `<div class="box p-display">${given ? `<div class="p-given">${ptext(given)}</div>` : ''}${q.display ? ptext(q.display) : ''}</div>` : '');
 function segments(qs) {
   const out = [];
-  qs.forEach((q, i) => { const p = q.passage || null, last = out[out.length - 1]; if (p && last && last.p === p) last.idx.push(i); else out.push({ p, idx: [i] }); });
+  qs.forEach((q, i) => { const p = (!givenOf(q, qs) && q.passage) || null, last = out[out.length - 1]; if (p && last && last.p === p) last.idx.push(i); else out.push({ p, idx: [i] }); });
   return out;
 }
 const rangeLabel = idx => `[${idx[0] + 1}${idx.length > 1 ? `~${idx[idx.length - 1] + 1}` : ''}]`;
@@ -1150,10 +1160,10 @@ function renderSheet() {
   const keyLine = q => q.format === 'choice'
     ? `<b>정답</b> ${Reading.NUM[q.answer - 1]}${q.evidence ? `<br><b>근거</b> ${esc(q.evidence)}` : ''}`
     : q.fields.map(f => `<b>${esc(f.label || '정답')}</b>: ${f.answers.map(esc).join(' / ')}`).join('<br>');
-  const qItem = (q, n) => `<li value="${n}">
+  const qItem = (q, n, given = '') => `<li value="${n}">
       <span class="rm-wrap no-print">${q.kind === 'reading' ? '' : `<button type="button" class="btn line sm" data-swap="${esc(q.id)}">바꾸기</button>`}<button type="button" class="btn line sm rm" data-id="${esc(q.id)}">빼기</button></span>
       <span class="q-code" title="문항 코드">Q-${esc(q.id)}</span><b>${esc(q.prompt)}</b> <span class="muted">[${q.points}점]</span>
-      ${q.display ? `<div class="box p-display">${ptext(q.display)}</div>` : ''}
+      ${displayHTML(q, given)}
       ${q.sentence ? `<div class="box">${rich(q.sentence)}</div>` : ''}
       ${q.korean ? `<div class="box kr">${esc(q.korean)}</div>` : ''}
       ${q.words?.length ? `<div class="muted">( ${Grader.shuffleOrder(q.words, q.fields[0].answers, Grader.seedOf(q.id)).map(i => esc(q.words[i])).join(' / ')} )</div>` : ''}
@@ -1165,7 +1175,7 @@ function renderSheet() {
     </li>`;
   // 독해는 지문을 한 번만 싣고 그 아래에 문항들
   $('#sheetList').innerHTML = qs.length ? segments(qs).map(sg => (sg.p ? `<li class="p-block">${passageHTML(rPassages.get(sg.p), sg.idx)}</li>` : '')
-      + sg.idx.map(i => qItem(qs[i], i + 1)).join('')).join('')
+      + sg.idx.map(i => qItem(qs[i], i + 1, givenOf(qs[i], qs))).join('')).join('')
     : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 누르거나, 아래 <b>독해 지문</b>에서 지문을 담아 보세요.</li>';
   // 인쇄용 정답지 (새 페이지, 2단)
   const kp = $('#keyPage').checked && qs.length;
@@ -1970,6 +1980,29 @@ $('#sheetList').addEventListener('click', e => {
 });
 $('#clearCart').addEventListener('click', () => { cart = []; saveCart(); refreshBadges(); renderSheet(); });
 $('#printBtn').addEventListener('click', () => { $('#paperTitle').textContent = $('#sheetTitle').value.trim() || '문법 서술형 평가'; try { window.print(); } catch {} });
+/* 내보내기: 시험지를 한글·워드에서 열리는 .doc 파일로 (서식은 거기서 자유롭게 고침) */
+$('#exportDoc').addEventListener('click', () => {
+  if (!cart.length) { toast('담은 문제가 없습니다.', true); return; }
+  renderSheet();
+  const title = $('#sheetTitle').value.trim() || '문법 서술형 평가';
+  const strip = el => { const c = el.cloneNode(true); c.querySelectorAll('.no-print, .rm-wrap, button, img, summary').forEach(x => x.remove()); return c.innerHTML; };
+  const key = $('#keyPage').checked ? `<br style="page-break-before:always"><h2>${esc(title)} · 정답 및 해설</h2><ol>${strip($('#keySheet .key-list') || document.createElement('ol'))}</ol>` : '';
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>body{font-family:'맑은 고딕','Malgun Gothic',sans-serif;font-size:10pt;line-height:1.5}h1{font-size:16pt;text-align:center;margin:0 0 4pt}h2{font-size:13pt}
+.meta{text-align:center;margin-bottom:12pt}ol{padding-left:18pt}li{margin:0 0 12pt}.box,.p-display,.p-text{border:1px solid #999;padding:6pt 8pt;margin:4pt 0;font-family:'Times New Roman',serif;font-size:11pt;text-align:justify}
+.p-given{border-bottom:1px dashed #999;padding-bottom:6pt;margin-bottom:6pt}.q-code,.muted{color:#777;font-size:8.5pt}.choices,.p-choices{margin:4pt 0 0 6pt}.p-block{list-style:none;margin-left:-18pt}</style></head>
+<body><h1>${esc(title)}</h1><p class="meta">반 ______ &nbsp; 번호 ____ &nbsp; 이름 __________ &nbsp; 점수 ______ / ${esc($('#sheetTotal').textContent)}점</p>
+<ol>${strip($('#sheetList'))}</ol>${key}</body></html>`;
+  saveBlob(new Blob(['﻿', html], { type: 'application/msword' }), `${title.replace(/[\\/:*?"<>|]/g, '_')}_${today()}.doc`);
+  toast('내보냈습니다. 받은 파일을 한글이나 워드로 열어 고치면 됩니다.');
+});
+/* 독해 자료 전체 백업 (선생님 전용 — 서버에서 받은 지문·문항 그대로) */
+$('#rExport').addEventListener('click', () => {
+  if (!rbank.passages.length && !rbank.questions.length) { toast(rbankErr || '받아 둔 독해 자료가 없습니다. 잠시 뒤 다시 눌러 주세요.', true); return; }
+  const data = { exportedAt: new Date().toISOString(), passages: rbank.passages, questions: rbank.questions };
+  saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `독해자료_백업_${today()}.json`);
+  toast(`지문 ${rbank.passages.length}개 · 문항 ${rbank.questions.length}개를 내보냈습니다.`);
+});
 $('#assignForm').addEventListener('submit', e => {
   e.preventDefault();
   const classes = [...e.target.querySelectorAll('[name=cls]:checked')].map(c => c.value);

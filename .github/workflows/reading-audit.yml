@@ -1,0 +1,17 @@
+# 서버에 올라간 독해 지문·문항 전체 점검 (수동 실행). 선생님 계정 비밀값 ENPEAK_ID·ENPEAK_PW 사용.
+# 기록(로그)은 공개되므로 원문은 찍지 않고 번호·출처 이름·오류 종류만 남긴다.
+name: reading-audit
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/audit-reading.js
+        env:
+          ENPEAK_ID: ${{ secrets.ENPEAK_ID }}
+          ENPEAK_PW: ${{ secrets.ENPEAK_PW }}

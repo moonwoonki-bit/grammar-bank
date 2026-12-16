@@ -145,3 +145,23 @@ test('문항 본문(display) 검사: 유형마다 꼭 있어야 하는 자리 �
   // 본문이 필요 없는 유형은 display 없이도 통과 (요지·주제 등)
   assert.deepEqual(base({}), '');
 });
+
+test('은행 전체 점검(tools/audit-reading): 지문 없는 문항·빈 본문·안 쓰는 지문을 찾고 원문은 가림', () => {
+  const { audit } = require('../tools/audit-reading.js');
+  const text = 'Energy can always be injected into an organization, but only for the short term in most cases.';
+  const base = { type: '글의 순서', prompt: '주어진 글 다음에 이어질 글의 순서로 가장 적절한 것은?', level: 3, explanation: '해설', choices: ['(A)-(C)-(B)', '(B)-(A)-(C)', '(B)-(C)-(A)', '(C)-(A)-(B)', '(C)-(B)-(A)'], answer: 2 };
+  const r = audit({
+    passages: [{ id: 'p001', text }, { id: 'p002', text }],
+    questions: [
+      { ...base, id: 'r001', passage: 'p001', display: '(A) a\n\n(B) b\n\n(C) c' },
+      { ...base, id: 'r002', passage: 'p001', display: '"secret sentence" only' },
+      { ...base, id: 'r003', passage: 'p999', display: '(A) a (B) b (C) c' }
+    ]
+  });
+  const ids = k => r.problems.filter(p => p.kind === k).map(p => p.id);
+  assert.ok(!ids('오류').includes('r001'));
+  assert.ok(ids('오류').includes('r002'));
+  assert.ok(ids('오류').includes('r003'));
+  assert.deepEqual(ids('확인'), ['p002']);
+  assert.ok(!JSON.stringify(r).includes('secret sentence'));
+});
