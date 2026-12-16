@@ -14,9 +14,23 @@ const DB = `${emu ? emu.firestore : 'https://firestore.googleapis.com'}/v1/proje
 const HEAD = { 'Content-Type': 'application/json', Referer: 'https://moonwoonki-bit.github.io/grammar-bank/' };
 const hide = s => String(s).replace(/"[^"]*"/g, '"…"');   // 오류 문구 속 인용(교재 문장 가능)은 가림
 
+// 붙여 넣다 줄바꿈이 사라지거나 \n 글자로 바뀌어도 받아 줌. 머리·꼬리 줄을 떼고 본문만 64자씩 다시 맞춘다.
+function fixKey(raw) {
+  const s = String(raw).replace(/\\n/g, '\n').replace(/\r/g, '');
+  const kind = (/-----BEGIN ([A-Z ]+?)-----/.exec(s) || [])[1] || 'PRIVATE KEY';
+  const body = s.replace(/-----(BEGIN|END) [A-Z ]+?-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
+  return `-----BEGIN ${kind}-----\n${body.match(/.{1,64}/g).join('\n')}\n-----END ${kind}-----\n`;
+}
+// 키 값은 찍지 않고 모양만 알려 줌 (공개 로그)
+function keyShape(raw) {
+  const s = String(raw).replace(/\\n/g, '\n'), body = s.replace(/-----(BEGIN|END) [A-Z ]+?-----/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
+  let ok = 'O'; try { crypto.createPrivateKey(fixKey(s)); } catch { ok = 'X'; }
+  return `머리줄 ${/-----BEGIN /.test(s) ? 'O' : 'X'} · 꼬리줄 ${/-----END /.test(s) ? 'O' : 'X'} · 본문 ${body.length}자(정상 2392자) · 키로 읽힘 ${ok}`;
+}
+
 function open(file, pem) {
   const x = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const key = crypto.privateDecrypt({ key: pem, oaepHash: 'sha256' }, Buffer.from(x.key, 'base64'));
+  const key = crypto.privateDecrypt({ key: fixKey(pem), oaepHash: 'sha256' }, Buffer.from(x.key, 'base64'));
   const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(x.iv, 'base64'));
   d.setAuthTag(Buffer.from(x.tag, 'base64'));
   return JSON.parse(Buffer.concat([d.update(Buffer.from(x.data, 'base64')), d.final()]).toString('utf8').replace(/^﻿/, ''));
@@ -43,7 +57,7 @@ async function main() {
   let bad = 0;
   for (const f of files) {
     let bundle;
-    try { bundle = open(path.join(dir, f), pem); } catch (e) { console.log(`✗ ${f}: 풀 수 없음 (비밀키가 맞는지 확인)`); bad++; continue; }
+    try { bundle = open(path.join(dir, f), pem); } catch (e) { console.log(`✗ ${f}: 풀 수 없음 (비밀키가 맞는지 확인) — ${keyShape(pem)}`); bad++; continue; }
     const r = Reading.prepare(bundle, bank, topics);
     if (r.errors.length) { console.log(`✗ ${f}: 오류 ${r.errors.length}개 — 하나도 올리지 않음`); r.errors.slice(0, 15).forEach(e => console.log('   - ' + hide(e))); bad++; continue; }
     const jobs = [...r.passages.map(p => [`passages/${p.id}`, p]), ...r.questions.map(q => [`readingQuestions/${q.id}`, q])];
