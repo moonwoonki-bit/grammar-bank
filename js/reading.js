@@ -246,7 +246,14 @@
     const k = x.kind === 'mock' ? (g === 3 ? '모고' : '학평') : x.kind === 'ebs' ? '수특' : x.kind === 'suneung' ? '수능' : x.kind === 'private' ? '사설' : x.kind === 'school' ? '내신' : '기타';
     return { g: g || (['수특', '수능', '모고'].includes(k) ? 3 : 0), k };
   }
-  const api = { sourceCell, fromList, srcOf, isGrammar, TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
+  /* 같은 원래 지문(pid)에서 나온 다른 문항이 이미 담겨 있으면, 새로 담을 문항 중 그것들을 골라 낸다.
+   * 같은 지문의 문항끼리는 서로 답을 알려 줄 수 있어 한 시험지에 함께 넣지 않는다. (같은 지문 묶음 안의 문항끼리는 괜찮음) */
+  function originClash(inCart, adding) {
+    const key = q => q && q.pid ? String(q.pid) : '';
+    const have = new Map(); arr(inCart).forEach(q => { const k = key(q); if (k) have.set(k, q.passage); });
+    return arr(adding).filter(q => { const k = key(q); return k && have.has(k) && have.get(k) !== q.passage; }).map(q => q.id);
+  }
+  const api = { originClash, sourceCell, fromList, srcOf, isGrammar, TYPES, TYPE, NUM, toItem, checkPassage, checkQuestion, prepare, makePack, sourceLabel, defaultPoints };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Reading = api;
 })(typeof window !== 'undefined' ? window : globalThis);

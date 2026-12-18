@@ -170,3 +170,9 @@ test('은행 전체 점검(tools/audit-reading): 지문 없는 문항·빈 본�
   assert.deepEqual(ids('확인'), ['p002']);
   assert.ok(!JSON.stringify(r).includes('secret sentence'));
 });
+
+test('R-PID: 같은 원래 지문(pid)의 다른 문항은 한 시험지에 같이 담지 않음', () => {
+  const cart = [{ id: 'r1', pid: 'J06-37', passage: 'L1' }, { id: 'r2', pid: 'J01-31', passage: 'L2' }];
+  const add = [{ id: 'r3', pid: 'J06-37', passage: 'L3' }, { id: 'r4', pid: 'J02-20', passage: 'L4' }, { id: 'r5', pid: 'J01-31', passage: 'L2' }, { id: 'r6', passage: 'L9' }];
+  assert.deepStrictEqual(R.originClash(cart, add), ['r3']);
+});

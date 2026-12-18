@@ -220,7 +220,7 @@ const statusMark = id => { const a = attempts[id]; return a && STATUS[a.status] 
 function itemHTML(q, opts = {}) {
   const inCart = cart.includes(q.id);
   return `<li class="item${q.id === currentId && !opts.noSel ? ' on' : ''}" data-id="${esc(q.id)}" tabindex="0">
-    <div class="tags"><span class="tag t">${esc(typeName(q))}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${q.kind === 'grammar' && typeof q.source === 'string' ? `<span class="tag">${esc(q.source)}</span>` : ''}${statusMark(q.id)}</div>
+    <div class="tags"><span class="tag t">${esc(typeName(q))}</span><span class="tag">${esc(q.topic)}</span>${lvDots(q.level)}${q.custom ? '<span class="tag">내 문제</span>' : ''}${typeof q.source === 'string' && q.source ? `<span class="tag">${esc(q.source)}</span>` : ''}${statusMark(q.id)}</div>
     <div class="side">${opts.side ?? `<button type="button" class="btn line cart" data-id="${esc(q.id)}" aria-pressed="${inCart}">${inCart ? '담김' : '담기'}</button>`}</div>
     <div class="txt">${esc(plain(q.sentence || q.korean || q.prompt).split('\n')[0])}</div>
   </li>`;
@@ -1358,7 +1358,12 @@ $('#readingBank').addEventListener('click', async e => {
   if (pg) { rPage = +pg.dataset.rpage; renderReadingBank(); $('#rList').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' }); return; }
   if (add) {
     const type = $('#rType').value, ids = [...rItems.values()].filter(q => q.passage === add.dataset.rcart && (!type || q.type === type)).map(q => q.id);
-    if (ids.some(id => cart.includes(id))) cart = cart.filter(id => !ids.includes(id)); else cart.push(...ids);
+    if (ids.some(id => cart.includes(id))) cart = cart.filter(id => !ids.includes(id));
+    else {
+      const clash = Reading.originClash(cart.map(id => rItems.get(id)).filter(Boolean), ids.map(id => rItems.get(id)));
+      if (clash.length) toast(`같은 지문에서 나온 문항이 이미 시험지에 있어 ${clash.length}개는 담지 않았습니다.`, true);
+      cart.push(...ids.filter(id => !clash.includes(id)));
+    }
     saveCart(); refreshBadges(); renderSheet(); renderReadingBank(); return;
   }
   if (del) {
