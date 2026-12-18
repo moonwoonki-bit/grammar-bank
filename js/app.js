@@ -1158,8 +1158,24 @@ document.addEventListener('click', e => {
   const li = b.closest('.p-block'), id = li.dataset.pid;
   if (openP.has(id)) openP.delete(id); else openP.add(id);
   li.classList.toggle('open', openP.has(id)); b.textContent = openP.has(id) ? '지문 접기' : '지문 펼치기';
+  const all = [...document.querySelectorAll('#sheetList .p-block')];
+  $('#foldAll').textContent = all.every(x => x.classList.contains('open')) ? '지문 모두 접기' : '지문 모두 펼치기';
 });
+document.addEventListener('click', e => {
+  if (!e.target.closest('#foldAll')) return;
+  const all = [...document.querySelectorAll('#sheetList .p-block')], open = !all.every(x => x.classList.contains('open'));
+  all.forEach(x => { if (open) openP.add(x.dataset.pid); else openP.delete(x.dataset.pid); });
+  renderSheet();
+});
+// 같은 지문 문항이 떨어져 있으면 첫 문항 자리로 모아 지문을 한 번만 싣는다
+function groupByPassage(ids) {
+  const pk = id => { const q = byId(id); return q && q.kind === 'reading' && q.passage ? q.passage : null; };
+  const out = [], done = new Set();
+  ids.forEach(id => { const p = pk(id); if (!p) { out.push(id); return; } if (done.has(p)) return; done.add(p); ids.forEach(j => { if (pk(j) === p) out.push(j); }); });
+  return out;
+}
 function renderSheet() {
+  { const g = groupByPassage(cart); if (g.join() !== cart.join()) { cart = g; saveCart(); } }
   const qs = cart.map(byId).filter(Boolean);
   const key = $('#showKey').checked;
   $('#sheetTotal').textContent = qs.reduce((s, q) => s + q.points, 0);
@@ -1188,6 +1204,8 @@ function renderSheet() {
   $('#sheetList').innerHTML = qs.length ? segments(qs).map(sg => (sg.p ? `<li class="p-block${openP.has(sg.p) ? ' open' : ''}" data-pid="${esc(sg.p)}"><button type="button" class="btn line sm no-print p-fold" data-pfold>${openP.has(sg.p) ? '지문 접기' : '지문 펼치기'}</button>${passageHTML(rPassages.get(sg.p), sg.idx)}</li>` : '')
       + sg.idx.map(i => qItem(qs[i], i + 1, givenOf(qs[i], qs))).join('')).join('')
     : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 누르거나, 아래 <b>독해 지문</b>에서 지문을 담아 보세요.</li>';
+  const blocks = [...document.querySelectorAll('#sheetList .p-block')], allB = $('#foldAll');
+  allB.hidden = !blocks.length; allB.textContent = blocks.length && blocks.every(x => x.classList.contains('open')) ? '지문 모두 접기' : '지문 모두 펼치기';
   // 인쇄용 정답지 (새 페이지, 2단)
   const kp = $('#keyPage').checked && qs.length;
   $('#keySheet').hidden = !kp;
