@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npx -y firebase-tools emulators:exec --project demo-enpeak --only auth,firestore "node tools/rules-check.js"
+      # firebase-tools 16부터 Java 25 이상 필요. 버전은 고정해 두고 필요할 때 직접 올린다.
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25 }
+      - run: npx -y firebase-tools@16.0.1 emulators:exec --project demo-enpeak --only auth,firestore "node tools/rules-check.js"
