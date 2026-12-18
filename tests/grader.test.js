@@ -135,3 +135,11 @@ test('G-OX O/X 고치기: 옳은 자리는 O(○, 0, ㅇ 등), 틀린 자리는 
   assert.equal(G.gradeQuestion(q, ['X', 'are']).status, 'wrong');
   assert.equal(G.gradeQuestion(q, ['O', 'O']).status, 'wrong');
 });
+
+test('A-KB: 한글 자판으로 친 아이디·비밀번호를 영문으로 되돌림', () => {
+  const Auth = require('../js/auth.js');
+  assert.strictEqual(Auth.fixKeyboard('ㅁ으ㅑㅜ'), 'admin');
+  assert.strictEqual(Auth.fixKeyboard('admin'), 'admin');
+  assert.strictEqual(Auth.fixKeyboard('0507'), '0507');
+  assert.strictEqual(Auth.fixKeyboard('ㅅㄷㅁ촏ㄱ01'), 'teacher01');
+});

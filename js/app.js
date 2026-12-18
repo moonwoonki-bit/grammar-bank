@@ -1787,8 +1787,9 @@ function showLogin(msg = '') {
   user = null; attempts = {}; studyLog = {}; resetAt = 0; courses = []; hw = null; custom = []; cart = []; results = {}; drafts = {}; selfTest = null; exam = null; people = []; tests = []; resRows = []; newAccounts = [];
   document.body.dataset.auth = 'out'; delete document.body.dataset.role;
   $('#loginForm').reset();
+  try { const last = JSON.parse(localStorage.getItem('gq.lastLogin') || 'null'); if (last) { $('#loginId').value = last.id || ''; $('#keep').checked = !!last.keep; } } catch {}
   $('#loginMsg').textContent = msg;
-  setTimeout(() => $('#loginId').focus(), 0);
+  setTimeout(() => ($('#loginId').value ? $('#loginPw') : $('#loginId')).focus(), 0);
 }
 
 async function logout(msg = '') {
@@ -1804,7 +1805,9 @@ $('#loginForm').addEventListener('submit', e => {
   busy(e.submitter || $('#loginForm .btn'), async () => {
     $('#loginMsg').textContent = '';
     let s;
-    try { s = await Backend.login($('#loginId').value, $('#loginPw').value, $('#keep').checked); }
+    const id = Auth.fixKeyboard($('#loginId').value.trim()), keep = $('#keep').checked;
+    try { localStorage.setItem('gq.lastLogin', JSON.stringify({ id, keep })); } catch {}
+    try { s = await Backend.login(id, Auth.fixKeyboard($('#loginPw').value), keep); }
     catch (err) { $('#loginMsg').textContent = err.message; return; }
     if (!s) { $('#loginMsg').textContent = '아이디 또는 비밀번호가 맞지 않습니다.'; $('#loginPw').value = ''; $('#loginPw').focus(); return; }
     await enter(s);

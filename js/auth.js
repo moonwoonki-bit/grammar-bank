@@ -95,7 +95,19 @@
       const key = name => `gq.u.${uid}.${name}`;
       return { get: (name, d) => local.get(key(name), d), set: (name, v) => local.set(key(name), v) };
     },
-    local
+    local,
+    /* 한글 자판 상태로 친 영문 아이디·비밀번호를 영문 키로 되돌림 (예: ㅁ으ㅑㅜ → admin) */
+    fixKeyboard(text) {
+      const K = { 'ㄱ':'r','ㄲ':'R','ㄴ':'s','ㄷ':'e','ㄸ':'E','ㄹ':'f','ㅁ':'a','ㅂ':'q','ㅃ':'Q','ㅅ':'t','ㅆ':'T','ㅇ':'d','ㅈ':'w','ㅉ':'W','ㅊ':'c','ㅋ':'z','ㅌ':'x','ㅍ':'v','ㅎ':'g',
+        'ㅏ':'k','ㅐ':'o','ㅑ':'i','ㅒ':'O','ㅓ':'j','ㅔ':'p','ㅕ':'u','ㅖ':'P','ㅗ':'h','ㅘ':'hk','ㅙ':'ho','ㅚ':'hl','ㅛ':'y','ㅜ':'n','ㅝ':'nj','ㅞ':'np','ㅟ':'nl','ㅠ':'b','ㅡ':'m','ㅢ':'ml','ㅣ':'l',
+        'ㄳ':'rt','ㄵ':'sw','ㄶ':'sg','ㄺ':'fr','ㄻ':'fa','ㄼ':'fq','ㄽ':'ft','ㄾ':'fx','ㄿ':'fv','ㅀ':'fg','ㅄ':'qt' };
+      const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', JUNG = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', JONG = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
+      return [...String(text ?? '')].map(ch => {
+        const c = ch.charCodeAt(0) - 0xAC00;
+        if (c >= 0 && c < 11172) return K[CHO[Math.floor(c / 588)]] + K[JUNG[Math.floor(c % 588 / 28)]] + (c % 28 ? K[JONG[c % 28]] : '');
+        return K[ch] ?? ch;
+      }).join('');
+    }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Auth;
