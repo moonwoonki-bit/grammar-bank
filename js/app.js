@@ -1151,6 +1151,14 @@ function showReport(res, who, el, panel) {
 /* =========================================================
    시험 출제 (선생님)
    ========================================================= */
+// 출제 화면에서는 독해 지문을 4줄만 보이게 접어 둔다 (인쇄·학생 시험 화면은 전체)
+const openP = new Set();
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pfold]'); if (!b) return;
+  const li = b.closest('.p-block'), id = li.dataset.pid;
+  if (openP.has(id)) openP.delete(id); else openP.add(id);
+  li.classList.toggle('open', openP.has(id)); b.textContent = openP.has(id) ? '지문 접기' : '지문 펼치기';
+});
 function renderSheet() {
   const qs = cart.map(byId).filter(Boolean);
   const key = $('#showKey').checked;
@@ -1177,7 +1185,7 @@ function renderSheet() {
       ${key ? `<div class="key">${keyLine(q)}${q.explanation ? `<br>${esc(q.explanation)}` : ''}</div>` : ''}
     </li>`;
   // 독해는 지문을 한 번만 싣고 그 아래에 문항들
-  $('#sheetList').innerHTML = qs.length ? segments(qs).map(sg => (sg.p ? `<li class="p-block">${passageHTML(rPassages.get(sg.p), sg.idx)}</li>` : '')
+  $('#sheetList').innerHTML = qs.length ? segments(qs).map(sg => (sg.p ? `<li class="p-block${openP.has(sg.p) ? ' open' : ''}" data-pid="${esc(sg.p)}"><button type="button" class="btn line sm no-print p-fold" data-pfold>${openP.has(sg.p) ? '지문 접기' : '지문 펼치기'}</button>${passageHTML(rPassages.get(sg.p), sg.idx)}</li>` : '')
       + sg.idx.map(i => qItem(qs[i], i + 1, givenOf(qs[i], qs))).join('')).join('')
     : '<li class="empty">담은 문제가 없습니다. 문제 풀기 화면에서 <b>담기</b>를 누르거나, 아래 <b>독해 지문</b>에서 지문을 담아 보세요.</li>';
   // 인쇄용 정답지 (새 페이지, 2단)

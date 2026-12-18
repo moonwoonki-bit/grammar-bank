@@ -726,6 +726,9 @@ body.hw-on #view-bank .tabs,body.hw-on #view-bank .filters,body.hw-on #view-bank
 .r-qs{margin:0 0 10px;padding-left:20px;display:grid;gap:4px;font-size:14.5px}
 .r-check ul{margin:6px 0;padding-left:20px;font-size:14px;max-height:280px;overflow:auto}
 .r-check ul.warn{color:var(--warn)}
+.sheet-list > li.p-block .p-fold{float:right;margin:0 0 6px 10px}
+.sheet-list > li.p-block:not(.open) .p-text{font-size:15px;line-height:1.6;max-height:6.4em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+@media print{.sheet-list > li.p-block:not(.open) .p-text{max-height:none;overflow:visible;-webkit-mask-image:none;mask-image:none}}
 .sheet-list > li.p-block{list-style:none;margin-left:-24px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .sheet-list .pchoices{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}
 .sheet-list .pchoices span{font-weight:700}
